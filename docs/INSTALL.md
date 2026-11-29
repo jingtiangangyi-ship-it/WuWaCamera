@@ -1,5 +1,7 @@
 # 安装、升级与卸载
 
+> **风险提示：使用第三方 MOD 可能存在封号风险，请自行评估后使用。**
+
 [下载最新三端通用包](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/download/compat-1.0.3.3/WuWaCamera-1.0-Universal.zip)。官服、B 服和国际服使用同一 ZIP。
 
 ## 安装前提

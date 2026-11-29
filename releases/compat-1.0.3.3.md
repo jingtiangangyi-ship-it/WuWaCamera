@@ -2,12 +2,28 @@
 
 鸣潮 3.8 官服、B 服、国际服三端通用包。
 
+> **风险提示：使用第三方 MOD 可能存在封号风险，请自行评估后使用。**
+
 ## 功能
 
 - 第一人称与越肩镜头，可调视野、肩位、距离和镜头高度。
 - 可选的飞行 / 载具动态追拍。
 - 沉浸式 UI 与 HUD 布局设置。
 - F11 独立设置窗口与 ReShade 内嵌设置页。
+
+## 实机示例
+
+**第一人称**
+
+![第一人称实机示例](https://github.com/jingtiangangyi-ship-it/WuWaCamera/blob/main/assets/screenshots/first-person.png?raw=true)
+
+**越肩镜头**
+
+![越肩镜头实机示例](https://github.com/jingtiangangyi-ship-it/WuWaCamera/blob/main/assets/screenshots/over-the-shoulder.png?raw=true)
+
+**沉浸式 UI**
+
+![沉浸式 UI 实机示例](https://github.com/jingtiangangyi-ship-it/WuWaCamera/blob/main/assets/screenshots/immersive-ui.png?raw=true)
 
 ## 本次更新
 

@@ -14,6 +14,12 @@ First person · Over the shoulder · Immersive UI
 
 WuWaCamera is a ReShade camera add-on for Wuthering Waves. Explore in first person, adjust your over-the-shoulder view, and reduce screen clutter with configurable immersive UI.
 
+> **Risk notice: Using third-party mods may carry a risk of an account ban. Please consider this before use.**
+
+![First-person gameplay example overlooking the city, with the character's hands and idle animation visible](assets/screenshots/first-person.png)
+
+*First-person gameplay example*
+
 ## Features
 
 - First-person camera with configurable height, field of view, and head visibility.
@@ -22,6 +28,16 @@ WuWaCamera is a ReShade camera add-on for Wuthering Waves. Explore in first pers
 - Immersive UI with configurable visibility and HUD layout.
 - In-game settings via `F11` or the WuWaCamera tab in ReShade.
 - Keyboard/mouse and controller support; validation coverage is recorded per release.
+
+## Gameplay examples
+
+### Over-the-shoulder camera
+
+![Over-the-shoulder gameplay example with a close character view and the street ahead](assets/screenshots/over-the-shoulder.png)
+
+### Immersive UI
+
+![Immersive UI gameplay example showing party information, status bars and skill icons](assets/screenshots/immersive-ui.png)
 
 ## Quick start
 
