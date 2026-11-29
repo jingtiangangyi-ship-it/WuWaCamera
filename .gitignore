@@ -1,0 +1,17 @@
+# This repository starts as documentation only.
+*.addon64
+*.dll
+*.bin
+*.zip
+*.7z
+*.log
+*.dmp
+.env
+.env.*
+WuWaCamera*.ini
+WuWaCameraData/
+WuWaCameraBackups/
+build*/
+evidence/
+Thumbs.db
+.DS_Store

@@ -1,0 +1,42 @@
+name: 问题反馈 / Bug report
+description: 报告安装、镜头、显示或兼容问题 / Report an issue
+title: "[Bug] "
+body:
+  - type: input
+    id: versions
+    attributes:
+      label: 游戏、渠道与 MOD 版本 / Versions and client
+      description: 同时注明 ReShade 版本 / Include your ReShade version.
+      placeholder: 鸣潮 3.8 / 官服 CN / WuWaCamera … / ReShade …
+    validations:
+      required: true
+  - type: input
+    id: input_device
+    attributes:
+      label: 输入设备 / Input device
+      placeholder: 键鼠、DualSense、其他手柄，以及映射软件 / Keyboard, controller and mapping software
+    validations:
+      required: true
+  - type: textarea
+    id: plugins
+    attributes:
+      label: 其他插件 / Other add-ons
+      description: 请注明版本；没有则填“无” / Include versions, or write None.
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: 复现步骤 / Steps to reproduce
+      description: 涉及角色显示时，请注明角色、皮肤、形态与动作 / Include character, outfit, form and action when relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 实际结果与预期结果 / Actual and expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 截图、视频或诊断 / Screenshots, video or diagnostics
+      description: 请先检查附件中的个人信息 / Check attachments for personal information before sharing.
