@@ -6,15 +6,11 @@
 
 第一人称 · 越肩镜头 · 沉浸式 UI
 
-**by BEILV123**
-
-[English](README.en.md) · [安装说明](docs/INSTALL.md) · [兼容与常见问题](docs/FAQ.md) · [反馈问题](https://github.com/jingtiangangyi-ship-it/WuWaCamera/issues/new/choose)
+[下载最新版本](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/tag/compat-1.0.3.3) · [安装说明](docs/INSTALL.md) · [兼容与常见问题](docs/FAQ.md) · [English](README.en.md)
 
 </div>
 
 ---
-
-> **私有预览初稿**：本仓库正在整理中，尚未公开，也未上传安装包。演示视频与实机截图将在选定素材后补充。
 
 WuWaCamera 是为《鸣潮》制作的 ReShade 相机附加组件。用第一人称探索世界，用越肩视角观察角色与动作，也可以通过沉浸式 UI 减少画面中的界面元素。
 
@@ -26,7 +22,7 @@ WuWaCamera 是为《鸣潮》制作的 ReShade 相机附加组件。用第一人
 | 越肩镜头 | 调整肩位、距离与视野，搭配动作镜头。 |
 | 飞行 / 载具动态追拍 | 可选的转弯倾斜、弹性跟随与速度视野变化；默认关闭。 |
 | 沉浸式 UI | 按需隐藏界面，配置脱战显示策略与 HUD 布局。 |
-| 游戏内设置 | 默认按 `F11` 打开独立设置窗口；最新候选也提供 ReShade 内嵌设置页。 |
+| 游戏内设置 | 按 `F11` 打开独立设置窗口，也可在 ReShade 的 WuWaCamera 标签页调整。 |
 
 支持键鼠与手柄使用；具体构建的输入设备验证范围随版本说明记录。
 
@@ -34,7 +30,7 @@ WuWaCamera 是为《鸣潮》制作的 ReShade 相机附加组件。用第一人
 
 需要 **Windows x64、游戏 DirectX 12 模式，以及支持完整附加组件的 ReShade**。
 
-1. 从本仓库未来的 Releases 页面获取正式版本；当前初稿尚无下载。
+1. [下载三端通用包](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/download/compat-1.0.3.3/WuWaCamera-1.0-Universal.zip)，官服、B 服和国际服使用同一份文件。
 2. 正常退出游戏，将同一安装包中的两个文件放进游戏 `Client/Binaries/Win64` 目录。
 3. 启动游戏，确认 ReShade 已启用 WuWaCamera，等待初始化完成。
 4. 默认按 `Z` 切换视角，按 `F11` 打开设置。已安装用户沿用自己的键位。
@@ -45,24 +41,15 @@ WuWaCamera 是为《鸣潮》制作的 ReShade 相机附加组件。用第一人
 
 | 项目 | 当前记录 |
 | --- | --- |
-| 已确认稳定基线 | V1.0 / `v1.0.2-38-stable` |
+| 最新下载 | V1.0 · `compat-1.0.3.3` |
 | 对应游戏版本 | 鸣潮 3.8 |
 | 包的目标渠道 | 官服、B 服、国际服共用 Universal 包 |
-| 稳定基线实机验证 | 官服已确认；B 服、国际服待对应端实机确认 |
-| 最新维护候选 | `compat-1.0.3.3`，官服反馈正常，尚未定为新稳定版 |
+| 实机验证 | 官服反馈正常；B 服、国际服待对应端实机确认 |
 
-最新候选包含多插件共存兼容、ReShade 内嵌设置面板和体力条恢复修复。相关组合与验证边界见 [兼容说明](docs/FAQ.md)，版本摘要见 [更新记录](CHANGELOG.md)。
+本次更新改善多插件共存兼容，增加 ReShade 内嵌设置面板，并修复体力条恢复异常。详见 [兼容说明](docs/FAQ.md) 与 [更新记录](CHANGELOG.md)。
 
 ## 反馈与交流
 
 遇到问题时，请在 [Issues](https://github.com/jingtiangangyi-ship-it/WuWaCamera/issues) 提供游戏版本、渠道、MOD 版本、输入设备、其他插件，以及复现步骤。镜头或显示问题最好附上截图或短视频。
 
 诊断包生成方式见 [排查说明](docs/FAQ.md#如何提供诊断材料)。公开提交前请检查附件，去掉账号信息和不希望分享的本机路径。
-
-## 作者与致谢
-
-作者：**BEILV123**。感谢提供实机反馈与复现材料的玩家，以及 [ReShade](https://reshade.me/) 项目。
-
-开发与文档整理使用了 Gemini、Codex 等 AI 工具辅助，功能由作者决策并进行游戏内验收。
-
-这是玩家制作的非官方项目。本仓库当前提供介绍与使用文档，源码公开范围及许可另行确定。

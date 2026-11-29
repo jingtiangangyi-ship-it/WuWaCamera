@@ -40,8 +40,8 @@
 
 提交前检查截图与附件，删除账号信息和不希望公开的本机路径。如果没有生成导出工具，请说明这一情况，并提供现有的 `WuWaCamera.log` 和 `WuWaCamera-addon-status.json`。
 
-## 为什么这里没有源码和下载？
+## 去哪里下载？
 
-当前是私有仓库初稿，先审阅介绍、安装说明和反馈结构。安装包、演示素材、源码公开范围及许可将在后续确定。
+在 [Releases](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/tag/compat-1.0.3.3) 下载 `WuWaCamera-1.0-Universal.zip`。三端共用一个包。本仓库暂不提供 MOD 源码。
 
 [返回首页](../README.md)
