@@ -1,4 +1,5 @@
 # This repository starts as documentation only.
+/AGENTS.md
 *.addon64
 *.dll
 *.bin
