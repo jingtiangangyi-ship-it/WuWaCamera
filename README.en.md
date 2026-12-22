@@ -10,6 +10,10 @@ First person · Over the shoulder · Immersive UI
 
 </div>
 
+**New 1.1 source** · [Code](source) · [Build and version mapping](BUILD.md) · [GPL-3.0-only](LICENSE)
+
+This snapshot targets `1.0.3.84`. The previous GameBanana 1.1 used `1.0.3.19`. The GitHub download below is the older 1.0 binary. Game version 4.0 has not been tested.
+
 ---
 
 WuWaCamera is a ReShade camera add-on for Wuthering Waves. Explore in first person, adjust your over-the-shoulder view, and reduce screen clutter with configurable immersive UI.

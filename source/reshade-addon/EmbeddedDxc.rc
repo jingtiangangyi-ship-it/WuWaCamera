@@ -1,0 +1,8 @@
+101 RCDATA "WuwaTFR.dxcompiler.dll"
+110 RCDATA "HeadTopology.packed.bin"
+120 RCDATA "ManagedFacing.bin"
+121 RCDATA "ManagedViewGuard.bin"
+122 RCDATA "ImmersiveHud.bin"
+123 RCDATA "HudWheel.png"
+124 RCDATA "HudDpad.png"
+127 RCDATA "DeveloperTopology.packed.bin"

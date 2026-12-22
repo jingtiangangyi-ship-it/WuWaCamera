@@ -1,8 +1,11 @@
-# This repository starts as documentation only.
+/source/dependencies/include/
+/source/dependencies/lib/
 /AGENTS.md
 *.addon64
 *.dll
 *.bin
+!/source/reshade-addon/DeveloperTopology.packed.bin
+!/source/reshade-addon/HeadTopology.packed.bin
 *.zip
 *.7z
 *.log
