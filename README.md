@@ -6,13 +6,13 @@
 
 第一人称 · 越肩镜头 · 沉浸式 UI
 
-[下载最新版本](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/tag/compat-1.0.3.3) · [安装说明](docs/INSTALL.md) · [兼容与常见问题](docs/FAQ.md) · [English](README.en.md)
+[**下载 WuWaCamera 1.1 安装包**](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/download/v1.1-r84/WuWaCamera-1.1-Universal.zip) · [安装说明](docs/INSTALL.md) · [兼容与常见问题](docs/FAQ.md) · [English](README.en.md)
 
 </div>
 
 **新版 1.1 源码** · [查看代码](source) · [编译说明与版本对应表](BUILD.md) · [GPL-3.0-only](LICENSE)
 
-这份源码对应 `1.0.3.84`。早期 GameBanana 同名 1.1 使用 `1.0.3.19`，下方 GitHub 下载链接则指向更早的 1.0。三个构建不同。新版尚未验证鸣潮 4.0。
+新版 1.1 使用 `1.0.3.84`，早期 GameBanana 1.1 使用 `1.0.3.19`。适用于鸣潮 3.8，尚未验证 4.0。
 
 ---
 
@@ -50,7 +50,7 @@ WuWaCamera 是为《鸣潮》制作的 ReShade 相机附加组件。用第一人
 
 需要 **Windows x64、游戏 DirectX 12 模式，以及支持完整附加组件的 ReShade**。
 
-1. [下载三端通用包](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/download/compat-1.0.3.3/WuWaCamera-1.0-Universal.zip)，官服、B 服和国际服使用同一份文件。
+1. [下载三端通用包](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/download/v1.1-r84/WuWaCamera-1.1-Universal.zip)，官服、B 服和国际服使用同一份文件。
 2. 正常退出游戏，将同一安装包中的两个文件放进游戏 `Client/Binaries/Win64` 目录。
 3. 启动游戏，确认 ReShade 已启用 WuWaCamera，等待初始化完成。
 4. 默认按 `Z` 切换视角，按 `F11` 打开设置。已安装用户沿用自己的键位。
@@ -61,12 +61,12 @@ WuWaCamera 是为《鸣潮》制作的 ReShade 相机附加组件。用第一人
 
 | 项目 | 当前记录 |
 | --- | --- |
-| 最新下载 | V1.0 · `compat-1.0.3.3` |
+| 最新下载 | V1.1 · `v1.1-r84` |
 | 对应游戏版本 | 鸣潮 3.8 |
 | 包的目标渠道 | 官服、B 服、国际服共用 Universal 包 |
 | 实机验证 | 官服反馈正常；B 服、国际服待对应端实机确认 |
 
-本次更新改善多插件共存兼容，增加 ReShade 内嵌设置面板，并修复体力条恢复异常。详见 [兼容说明](docs/FAQ.md) 与 [更新记录](CHANGELOG.md)。
+本次更新加入自适应身体跟转、广角畸变校正强度调节和互动镜头接口。详见[更新记录](CHANGELOG.md)。
 
 ## 反馈与交流
 

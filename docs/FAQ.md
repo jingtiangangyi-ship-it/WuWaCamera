@@ -2,13 +2,13 @@
 
 ## 哪些渠道已经验证？
 
-当前稳定基线 `v1.0.2-38-stable` 面向鸣潮 3.8，使用一份 Universal 包适配官服、B 服与国际服。已记录的最终稳定包实机确认来自官服；B 服与国际服待对应端实机确认。
+当前稳定基线 `v1.1-r84` 面向鸣潮 3.8，使用一份 Universal 包适配官服、B 服与国际服。已记录的最终稳定包实机确认来自官服；B 服与国际服待对应端实机确认。
 
 游戏更新后，兼容状态需要重新确认。仓库中的游戏版本表示已记录的适配范围。
 
 ## 能与其他画面插件一起使用吗？
 
-最新候选 `compat-1.0.3.3` 针对 RenoDX HDR、DLSS 5、MFG Unlock、OptiScaler、WuWa Enhancer 共存环境修复了索引回读与设备隔离问题。作者反馈该官服测试环境下头发遮罩、视角切换与转镜头恢复正常。
+历史版本 `compat-1.0.3.3` 针对 RenoDX HDR、DLSS 5、MFG Unlock、OptiScaler、WuWa Enhancer 共存环境修复了索引回读与设备隔离问题。作者反馈该官服测试环境下头发遮罩、视角切换与转镜头恢复正常。
 
 这项记录适用于该候选与已测试环境，不覆盖所有插件版本及任意组合。旧稳定包与候选的兼容修复应分别查看。
 
@@ -42,6 +42,6 @@
 
 ## 去哪里下载？
 
-在 [Releases](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/tag/compat-1.0.3.3) 下载 `WuWaCamera-1.0-Universal.zip`。三端共用一个包。本仓库暂不提供 MOD 源码。
+下载 [WuWaCamera 1.1 通用安装包](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/download/v1.1-r84/WuWaCamera-1.1-Universal.zip)。三端共用一个包。[源代码与编译说明](../BUILD.md)单独提供。
 
 [返回首页](../README.md)

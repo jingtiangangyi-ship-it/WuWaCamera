@@ -6,13 +6,13 @@
 
 First person · Over the shoulder · Immersive UI
 
-[Download](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/tag/compat-1.0.3.3) · [简体中文](README.md) · [Installation (中文)](docs/INSTALL.md) · [Compatibility & FAQ (中文)](docs/FAQ.md)
+[**Download WuWaCamera 1.1**](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/download/v1.1-r84/WuWaCamera-1.1-Universal.zip) · [简体中文](README.md) · [Installation (中文)](docs/INSTALL.md) · [FAQ (中文)](docs/FAQ.md)
 
 </div>
 
 **New 1.1 source** · [Code](source) · [Build and version mapping](BUILD.md) · [GPL-3.0-only](LICENSE)
 
-This snapshot targets `1.0.3.84`. The previous GameBanana 1.1 used `1.0.3.19`. The GitHub download below is the older 1.0 binary. Game version 4.0 has not been tested.
+This 1.1 release uses `1.0.3.84`. The previous GameBanana 1.1 used `1.0.3.19`. Game version 4.0 has not been tested.
 
 ---
 
@@ -47,7 +47,7 @@ WuWaCamera is a ReShade camera add-on for Wuthering Waves. Explore in first pers
 
 Requires **Windows x64**, **DirectX 12**, and **ReShade with full add-on support**.
 
-1. [Download the Universal package](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/download/compat-1.0.3.3/WuWaCamera-1.0-Universal.zip). CN, Bilibili and Global clients use the same ZIP.
+1. [Download the Universal package](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/download/v1.1-r84/WuWaCamera-1.1-Universal.zip). CN, Bilibili and Global clients use the same ZIP.
 2. Close the game and place both package files in the game's `Client/Binaries/Win64` directory.
 3. Launch the game, check that ReShade has enabled WuWaCamera, and allow initialization to finish.
 4. Default shortcuts: `Z` to cycle views, `F11` for settings. Existing custom bindings are preserved.
@@ -56,9 +56,9 @@ See the [installation guide](docs/INSTALL.md) for upgrades and removal.
 
 ## Version status
 
-- Latest download: **V1.0 / `compat-1.0.3.3`**, targeting Wuthering Waves 3.8.
+- Latest download: **V1.1 / `v1.1-r84`**, targeting Wuthering Waves 3.8.
 - One Universal package targets CN, Bilibili and Global clients. Reported working on CN; Bilibili and Global still need client-specific confirmation.
-- This update improves multi-plugin compatibility, adds embedded ReShade settings, and fixes stamina-bar restoration.
+- This release adds adaptive body rotation, adjustable wide-angle correction and an interaction camera interface.
 
 ## Feedback
 
