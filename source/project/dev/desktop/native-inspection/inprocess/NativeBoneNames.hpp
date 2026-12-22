@@ -12,7 +12,8 @@ namespace wuwa_bone_names {
 inline constexpr uintptr_t pool_rva=0x99663c0, pool_ready_rva=0x9942534;
 inline constexpr uintptr_t observed_mesh_vtable_rva=0x843db08;
 inline constexpr size_t asset_offset=0x5d0, info_offset=0x3b8, max_bones=512, max_name=128;
-inline size_t reference_info_offset(){return wuwa_client::update38()?0x3c8:info_offset;}
+inline size_t current_asset_offset(){return wuwa_client::update40()?0x618:asset_offset;}
+inline size_t reference_info_offset(){return wuwa_client::update40()?0x3d0:wuwa_client::update38()?0x3c8:info_offset;}
 struct Name { uint32_t comparison{}, display{}, number{}; };
 struct Info { Name name{}; int32_t parent{}; };
 struct Array { uintptr_t data{}; int32_t count{}, capacity{}; };
@@ -99,7 +100,7 @@ inline Snapshot read(uintptr_t mesh,uintptr_t base,int32_t pose_count,bool profi
     if(!bytes(reader,base+ready_rva,&ready,sizeof(ready)) || ready!=1) {
         out.reason="NAME_POOL_NOT_READY_NO_INITIALIZATION";return out;
     }
-    if(!wuwa_anchor::field(reader,mesh,asset_offset,out.asset) || !wuwa_anchor::object_pointer(out.asset)) {
+    if(!wuwa_anchor::field(reader,mesh,current_asset_offset(),out.asset) || !wuwa_anchor::object_pointer(out.asset)) {
         out.reason="SKELETAL_ASSET_NOT_READABLE";return out;
     }
     if(!wuwa_anchor::field(reader,out.asset,reference_info_offset(),out.array) || !wuwa_anchor::object_pointer(out.array.data) ||
@@ -130,7 +131,7 @@ inline Snapshot read(uintptr_t mesh,uintptr_t base,int32_t pose_count,bool profi
         }
     }
     uintptr_t final_asset{};Array final_array{};
-    if(!wuwa_anchor::field(reader,mesh,asset_offset,final_asset) || final_asset!=out.asset ||
+    if(!wuwa_anchor::field(reader,mesh,current_asset_offset(),final_asset) || final_asset!=out.asset ||
        !wuwa_anchor::field(reader,out.asset,reference_info_offset(),final_array) ||
        std::memcmp(&out.array,&final_array,sizeof(Array))!=0) {
         out.reason="REFERENCE_IDENTITY_CHANGED";return out;

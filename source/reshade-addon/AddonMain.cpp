@@ -58,7 +58,7 @@ constexpr wchar_t legacy_arm_name[] = L"WuWaCamera.ini";
 #ifdef WUWA_DEVELOPER
 constexpr char version_text[] = "1.0.3.10-modular-hotplug-fix-developer";
 #else
-constexpr char version_text[] = "1.0.3.84-interaction-universal";
+constexpr char version_text[] = "1.0.3.85-4.0-universal-r16";
 #endif
 #elif defined(WUWA_ACTION_POSE_TRACE)
 constexpr char version_text[] = "0.8.0-action-signals.2";
@@ -410,6 +410,20 @@ extern "C" __declspec(dllexport) int WuWaCamera_InteractionViewV3(uint64_t sessi
     for(int i=0;i<3;++i)render[i]=frame.mesh_transform[4+i]+pose[i];
     render[3]=pose[3];render[4]=pose[4];
     return view.submit(session,pawn,side,options,render,now);
+}
+
+extern "C" __declspec(dllexport) int WuWaCamera_InteractionViewV4(uint64_t session,uint64_t pawn,int side,int options,const float* pose7) {
+    const auto now=GetTickCount64();
+    auto& view=wuwa_interaction_view::director;
+    if(!pose7||!session||!pawn)return view.submit_v4(0,0,0,0,nullptr,now);
+    const auto frame=wuwa_render_witness::bus.read();
+    if(!(options&4)||frame.pawn!=pawn||!frame.mesh||now<frame.tick||now-frame.tick>120)
+        return view.submit_v4(0,0,0,0,nullptr,now);
+    // pose7: [dx, dy, dz, pitch, yaw, roll, hfov (0 = keep game FOV)].
+    float render[7]{};
+    for(int i=0;i<3;++i)render[i]=frame.mesh_transform[4+i]+pose7[i];
+    for(int i=3;i<7;++i)render[i]=pose7[i];
+    return view.submit_v4(session,pawn,side,options,render,now);
 }
 
 extern "C" __declspec(dllexport) int WuWaCamera_SetExternalCinemaHideHud(int active) {

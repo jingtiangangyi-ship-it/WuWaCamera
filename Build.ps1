@@ -37,4 +37,4 @@ foreach ($name in 'ManagedFacing','ManagedViewGuard','ImmersiveHud') {
         [IO.File]::WriteAllText($file,$content.Replace($old,$digest))
     }
 }
-& "$addon\build-addon.ps1" -OutputDirectory "$work\out" -BodyManagedFacing -ActionIdle -ReleaseRegion Universal
+& "$addon\build-addon.ps1" -OutputDirectory "$work\out" -BodyManagedFacing -ActionIdle -ActionPoseTrace -ReleaseRegion Universal

@@ -1050,6 +1050,11 @@ class Renderer {
                 vspace(2.0f);
                 changed|=slim_slider(format(Id::motorcycle_intensity,v.motorcycle_intensity).c_str(),"##motor_int",v.motorcycle_intensity,0,150,true);
             }
+            changed|=check_box("##mecha_cam",text(Id::mecha_camera),v.mecha_camera,true);
+            if(v.mecha_camera){
+                vspace(2.0f);
+                changed|=slim_slider(format(Id::mecha_intensity,v.mecha_intensity).c_str(),"##mecha_int",v.mecha_intensity,0,150,true);
+            }
         }
         end_card();
 

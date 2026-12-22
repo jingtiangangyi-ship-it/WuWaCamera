@@ -13,7 +13,7 @@ public:
     void handoff(){held_=false;side_pending_=false;recovering_=true;ready_=false;}
     void accept_idle_yaw(float yaw){if(held_&&std::isfinite(yaw))yaw_=std::remainder(yaw,360.0f);}
     Decision update(float live,float control,float vx,float vy,const wuwa_body_input::Frame& input,
-                    uint64_t generation,uint64_t now,bool allowed,bool known_path,bool ground){
+                    uint64_t generation,uint64_t now,bool allowed,bool known_path,bool ground,bool camera_relative=false){
         Decision out;out.yaw=live;
         const bool finite=std::isfinite(live)&&std::isfinite(control)&&std::isfinite(vx)&&std::isfinite(vy);
         const bool identity=ready_&&generation==generation_&&input.epoch==epoch_&&now>=tick_&&now-tick_<=100;
@@ -31,7 +31,14 @@ public:
         const float backwards=-(vx*std::cos(radians)+vy*std::sin(radians));
         const bool reverse=back&&(held_||backwards>2.0f);
         const float control_delta=identity?std::remainder(control-control_,360.0f):0;
-        if(reverse){
+        if(camera_relative&&manual){
+            // Use the current input frame, including a stationary start or an immediate reversal.
+            // A collision or a stopping animation can leave velocity pointing the wrong way.
+            // Only the view-turn completion callback may advance the held heading.
+            if(!held_)yaw_=live;
+            held_=true;side_pending_=false;recovering_=false;
+            out.yaw=yaw_;out.apply=true;out.reason="CAMERA_RELATIVE_MOVE";
+        }else if(reverse){
             side_pending_=false;
             if(!held_||!back_down_){
                 yaw_=recovering_?live:std::remainder(control,360.0f);
@@ -41,7 +48,8 @@ public:
         }else if(!manual&&(held_||side_pending_)){
             // Retain the last accepted target, never the next writer's changed pose.
             const bool side_stop=side_pending_;held_=true;side_pending_=false;
-            out.yaw=yaw_;out.apply=true;out.reason=side_stop?"SIDE_STOP_ACCEPTED_YAW_HELD":"BACKPEDAL_STOP_ACCEPTED_YAW_HELD";
+            out.yaw=yaw_;out.apply=true;
+            out.reason=camera_relative?"CAMERA_RELATIVE_STOP":side_stop?"SIDE_STOP_ACCEPTED_YAW_HELD":"BACKPEDAL_STOP_ACCEPTED_YAW_HELD";
         }else{
             held_=false;
             if(recovering_){out.rebased=true;out.reason="ACTION_RETURN_CURRENT_POSE_NO_OLD_TARGET";}

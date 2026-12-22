@@ -7,8 +7,8 @@ namespace wuwa_native_sprint {
 inline constexpr uintptr_t instance_type_rva=0x7803598;
 inline constexpr uintptr_t field_offset=0xc3e;
 inline constexpr std::array<unsigned char,8> setter_bytes{0xc6,0x81,0x3e,0x0c,0,0,1,0xc3};
-inline uintptr_t current_field_offset(){return wuwa_client::update38()?0xc52:field_offset;}
-inline std::array<unsigned char,8> current_setter_bytes(){auto value=setter_bytes;if(wuwa_client::update38())value[2]=0x52;return value;}
+inline uintptr_t current_field_offset(){return wuwa_client::update40()?0xc72:wuwa_client::update38()?0xc52:field_offset;}
+inline std::array<unsigned char,8> current_setter_bytes(){auto value=setter_bytes;value[2]=static_cast<unsigned char>(current_field_offset()&0xff);return value;}
 inline constexpr std::array<uintptr_t,4> type_functions{0x16e2d30,0x9fe9e0,0x34099d0,0xa00640};
 struct Observation {
     uint64_t tick{};
@@ -57,12 +57,12 @@ public:
         if(!anchor.actor_readable||!field(reader_,anchor.pawn,0x310,linked)||linked!=mesh||
            !field(reader_,anchor.pawn,0x1a0,root)||root!=anchor.root)return finish(2);
         if(!field(reader_,mesh,0,mesh_type)||mesh_type!=base+wuwa_client::rva(wuwa_bone_names::observed_mesh_vtable_rva))return finish(3);
-        if(!field(reader_,mesh,0x910,out.instance)||!wuwa_anchor::object_pointer(out.instance))return finish(4);
+        if(!field(reader_,mesh,wuwa_client::update40()?0x960:0x910,out.instance)||!wuwa_anchor::object_pointer(out.instance))return finish(4);
         // Bind to the native type observed on three character instances. Object +0x20 is not an ownership pointer in this client.
         if(!field(reader_,out.instance,0,out.type)||out.type!=base+wuwa_client::rva(instance_type_rva)||
            !field(reader_,out.instance,0x10,out.object_class)||!wuwa_anchor::object_pointer(out.object_class))return finish(5);
         if(!field(reader_,out.instance,current_field_offset(),value)||value>1)return finish(6);
-        if(!field(reader_,mesh,0x910,again)||again!=out.instance||
+        if(!field(reader_,mesh,wuwa_client::update40()?0x960:0x910,again)||again!=out.instance||
            !field(reader_,anchor.pawn,0x310,final_mesh)||final_mesh!=mesh||
            !field(reader_,anchor.pawn,0x1a0,final_root)||final_root!=root||
            !field(reader_,out.instance,0,final_type)||final_type!=out.type||

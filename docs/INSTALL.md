@@ -2,7 +2,7 @@
 
 > **风险提示：使用第三方 MOD 可能存在封号风险，请自行评估后使用。**
 
-[下载最新三端通用包](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/download/v1.1-r84/WuWaCamera-1.1-Universal.zip)。官服、B 服和国际服使用同一 ZIP。
+[下载最新三端通用包](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/download/v1.2/WuWaCamera-1.2-Universal.zip)。官服、B 服和国际服使用同一 ZIP。
 
 ## 安装前提
 

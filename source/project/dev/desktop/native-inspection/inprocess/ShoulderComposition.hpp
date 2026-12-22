@@ -41,9 +41,47 @@ class Composition {
     uintptr_t pawn_{},mesh_{},asset_{};
     uint64_t tick_{},next_sample_{},generation_{};
     Spring size_,lift_;
-    float correction_{},last_eye_height_{};
+    float correction_{},height_lift_{},last_eye_height_{};
+    bool has_standing_height_{};
     std::array<uint64_t,4> frames_{};
     uint64_t xin_frames_{};
+    static bool measure_standing_framing(const wuwa_self::Geometry& body,const std::array<float,12>& m,
+                                         const Vec& pivot,const Vec& up,float eye_height,
+                                         float& out_scale,float& out_lift){
+        const float raw_scale_z=std::abs(m[10]);
+        if(!body.valid||!(raw_scale_z>0.2f&&std::isfinite(raw_scale_z)))return false;
+        const wuwa_self::Capsule* head=nullptr;
+        const wuwa_self::Capsule* torso=nullptr;
+        for(size_t i=0;i<body.count;++i){
+            const auto& part=body.parts[i];
+            const std::string_view label=part.label;
+            if(label=="HEAD")head=&part;
+            else if(label=="NECK_CHEST")torso=&part;
+        }
+        if(!head||!torso)return false;
+        const float scale_z=std::clamp(raw_scale_z,0.5f,2.0f);
+        const Vec foot{m[4],m[5],m[6]};
+        const float ha=dot(wuwa_self::sub(head->a,foot),up);
+        const float hb=dot(wuwa_self::sub(head->b,foot),up);
+        const float ta=dot(wuwa_self::sub(torso->a,foot),up);
+        const float head_center=0.5f*(ha+hb);
+        // NativeSelfGeometry places HEAD as a sphere at Bip001Head with world-scaled radius.
+        const float head_radius=std::isfinite(head->radius)&&head->radius>0.f?head->radius:0.f;
+        const float crown_above_foot=std::max(ha,hb)+head_radius;
+        const float norm_crown=crown_above_foot/scale_z;
+        // Reject crouching, airborne flips, or invalid poses before locking character proportions.
+        if(!(head_center>ta+10.f*scale_z)||!(norm_crown>=95.f&&norm_crown<=215.f))return false;
+        constexpr float kRefCrownCm=162.f;     // Standard adult female / Rover standing crown height (cm).
+        constexpr float kEyeToCrownCm=10.f;    // Reference gap from eye_height to crown along up axis.
+        const Vec& crown_pt=(ha>=hb)?head->a:head->b;
+        const float crown_rel_pivot=dot(wuwa_self::sub(crown_pt,pivot),up)+head_radius;
+        const float ratio=std::clamp(norm_crown/kRefCrownCm,0.72f,1.30f);
+        // Blend distance gently so small characters stay comfortably readable while keeping screen framing consistent.
+        out_scale=std::clamp(1.f+(ratio-1.f)*0.75f,0.76f,1.24f);
+        // Compute vertical lift relative to the pawn's live eye_height to avoid double-compensating shrunk capsules.
+        out_lift=std::clamp(crown_rel_pivot-(eye_height+kEyeToCrownCm),-42.f,34.f);
+        return std::isfinite(out_scale)&&std::isfinite(out_lift);
+    }
 public:
     explicit Composition(wuwa_anchor::Reader reader):source_(reader){}
     void report(std::ostream& out)const{
@@ -62,17 +100,26 @@ public:
         if(continuous)lift_.value+=last_eye_height_-eye_height;
         last_eye_height_=eye_height;
         if(!continuous||pawn_!=actor.pawn||mesh_!=mesh||asset_!=asset){
-            pawn_=actor.pawn;mesh_=mesh;asset_=asset;next_sample_=0;correction_=0;
+            pawn_=actor.pawn;mesh_=mesh;asset_=asset;next_sample_=0;correction_=0;height_lift_=0;has_standing_height_=false;
             if(!continuous){size_.reset();lift_.reset();}
         }
-        // Sample once per model. Retry a missing pose at low frequency.
+        // Sample once per model. Retry a missing or non-upright pose at low frequency.
         if(form==Shape::normal&&view.on_foot&&mesh&&asset&&now>=next_sample_){
             next_sample_=now+500;
             Vec eye{};
             if(source_.sample(actor,base,now,eye)){
                 const auto& body=source_.geometry();
                 if(body.valid&&body.mesh==mesh&&body.asset==asset){
-                    correction_=upper_body_scale(body)-1.0f;
+                    float standing_scale=1.f,standing_lift=0.f;
+                    if(measure_standing_framing(body,frame.mesh_transform,actor.pivot,up,eye_height,standing_scale,standing_lift)){
+                        correction_=standing_scale-1.0f;
+                        height_lift_=standing_lift;
+                        has_standing_height_=true;
+                    }else{
+                        correction_=upper_body_scale(body)-1.0f;
+                        height_lift_=0.0f;
+                        has_standing_height_=false;
+                    }
                     next_sample_=UINT64_MAX;
                 }
             }
@@ -80,8 +127,8 @@ public:
         const float dt=continuous?static_cast<float>(now-tick_)*.001f:0;
         tick_=now;
         const float previous=view.distance;
-        float zoom=view.on_foot?correction_*std::min(.58f,100.f/previous):0.f;
-        float lift=view.on_foot?correction_*36.f:0.f;
+        float zoom=view.on_foot?(has_standing_height_?correction_:correction_*std::min(.58f,100.f/previous)):0.f;
+        float lift=view.on_foot?(has_standing_height_?height_lift_:correction_*36.f):0.f;
         if(form!=Shape::normal){
             // Reference head heights from the mounted standing skeletons, not the
             // owner's collision bounds (the fox can share a human pawn).

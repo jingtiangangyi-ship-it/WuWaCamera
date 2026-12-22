@@ -38,7 +38,7 @@ class Panel {
     }
     struct HudLayout {
         int mode,items,scale,combat;
-        int motion,soar_row,soar_sub,motor_row,motor_sub,motion_bottom;
+        int motion,soar_row,soar_sub,motor_row,motor_sub,mecha_row,mecha_sub,motion_bottom;
         int diag,page_bottom;
     };
     static HudLayout hud_layout(const Values& v){
@@ -50,10 +50,12 @@ class Panel {
         const int soar_sub=soar_row+30;
         const int motor_row=v.soaring_camera?(soar_sub+54):(soar_row+34);
         const int motor_sub=motor_row+30;
-        const int motion_bottom=v.motorcycle_camera?(motor_sub+56):(motor_row+34);
+        const int mecha_row=v.motorcycle_camera?(motor_sub+54):(motor_row+34);
+        const int mecha_sub=mecha_row+30;
+        const int motion_bottom=v.mecha_camera?(mecha_sub+56):(mecha_row+34);
         const int diag=motion_bottom+10;
         const int page_bottom=diag+64+188;
-        return {mode,mode+52,scale,combat,motion,soar_row,soar_sub,motor_row,motor_sub,motion_bottom,diag,page_bottom};
+        return {mode,mode+52,scale,combat,motion,soar_row,soar_sub,motor_row,motor_sub,mecha_row,mecha_sub,motion_bottom,diag,page_bottom};
     }
     static void button(HDC dc,RECT r,const wchar_t* text,bool selected=false,bool enabled=true,bool radio=false){
         const auto brush=CreateSolidBrush(enabled&&selected?RGB(34,65,83):RGB(35,43,55));
@@ -93,8 +95,11 @@ public:
     static constexpr int hud_map_width=760,hud_map_height=476;
     static const wchar_t* language_name(int language){return languages[std::clamp(language,0,5)];}
     static void reset_page(Values& v,Page page){
-        const Values defaults{};
+        Values defaults{};
         if(page==Page::shoulder){
+            if(v.editing_mecha){
+                defaults.shoulder_distance_cm=130;defaults.shoulder_height_tenths_cm=100;defaults.shoulder_lateral_cm=35;
+            }
             v.enable_shoulder=defaults.enable_shoulder;
             v.shoulder_right=defaults.shoulder_right;v.shoulder_center=defaults.shoulder_center;v.shoulder_lateral_cm=defaults.shoulder_lateral_cm;
             v.shoulder_height_tenths_cm=defaults.shoulder_height_tenths_cm;v.shoulder_distance_cm=defaults.shoulder_distance_cm;
@@ -108,6 +113,7 @@ public:
             v.flight_dynamic_chase=defaults.flight_dynamic_chase;
             v.soaring_camera=defaults.soaring_camera;v.soaring_intensity=defaults.soaring_intensity;v.soaring_takeoff_shot=defaults.soaring_takeoff_shot;
             v.motorcycle_camera=defaults.motorcycle_camera;v.motorcycle_intensity=defaults.motorcycle_intensity;v.motorcycle_auto_follow=defaults.motorcycle_auto_follow;
+            v.mecha_camera=defaults.mecha_camera;v.mecha_intensity=defaults.mecha_intensity;
         }else if(page==Page::first_person){
             v.enable_first_person=defaults.enable_first_person;
             v.fov=100;v.shake=100;v.hide_head=true;v.body_follow_camera=true;v.body_follow_mode=0;v.character_facing_view=true;
@@ -522,6 +528,11 @@ public:
                 swprintf_s(text,tr(Id::motorcycle_intensity),v.motorcycle_intensity);label(dc,54,h.motor_sub,text);
                 slider(dc,h.motor_sub+30,v.motorcycle_intensity*100/150,true);
             }
+            check(34,h.mecha_row,Id::mecha_camera,v.mecha_camera);
+            if(v.mecha_camera){
+                swprintf_s(text,tr(Id::mecha_intensity),v.mecha_intensity);label(dc,54,h.mecha_sub,text);
+                slider(dc,h.mecha_sub+30,v.mecha_intensity*100/150,true);
+            }
             SetTextColor(dc,RGB(232,239,246));
             const auto diag=diagnostics.get();
             const int blocked=diag.blocked_count();
@@ -691,6 +702,7 @@ private:
         add(v.combat_view_mode);add(v.fp_headbob_strength);
         add(v.soaring_camera);add(static_cast<uint64_t>(v.soaring_intensity));add(v.soaring_takeoff_shot);
         add(v.motorcycle_camera);add(static_cast<uint64_t>(v.motorcycle_intensity));add(v.motorcycle_auto_follow);
+        add(v.mecha_camera);add(static_cast<uint64_t>(v.mecha_intensity));
         add(observer_eye_stabilized.load());
         if(page_==Page::general||diag_visible())add(diagnostics.revision());
         if(diag_visible())add(wuwa_auto_skin::get_status().revision);
@@ -771,6 +783,7 @@ private:
         }
         else if(drag_==11){if(!v.soaring_camera)return;v.soaring_intensity=(n*150+224)/448;}
         else if(drag_==12){if(!v.motorcycle_camera)return;v.motorcycle_intensity=(n*150+224)/448;}
+        else if(drag_==19){if(!v.mecha_camera)return;v.mecha_intensity=(n*150+224)/448;}
         else if(drag_==14&&v.fp_autofocus_dof_enabled)v.fp_autofocus_dof_strength=(10+(n*90+224)/448)*.01f;
         else if(drag_==17)v.fp_headbob_strength=(n*100+224)/448;
         else if(drag_==18&&wuwa_fp_sensory::panini_state.load()!=wuwa_fp_sensory::PaniniState::off)v.fp_panini_strength=(5+(n*45+224)/448)*.01f;
@@ -959,6 +972,8 @@ private:
             else if(v.soaring_camera&&contains({32,h.soar_sub+18,488,h.soar_sub+42},x,y))drag_=11;
             else if(contains({34,h.motor_row-4,486,h.motor_row+24},x,y)){v.motorcycle_camera=!v.motorcycle_camera;changed=true;}
             else if(v.motorcycle_camera&&contains({32,h.motor_sub+18,488,h.motor_sub+42},x,y))drag_=12;
+            else if(contains({34,h.mecha_row-4,486,h.mecha_row+24},x,y)){v.mecha_camera=!v.mecha_camera;changed=true;}
+            else if(v.mecha_camera&&contains({32,h.mecha_sub+18,488,h.mecha_sub+42},x,y))drag_=19;
             else if(contains({340,h.diag+14,486,h.diag+50},x,y)){toggle_diag_window();return;}
             else if(contains({366,188,486,218},x,y)){v.immersive_hud=!v.immersive_hud;changed=true;}
             else if(v.immersive_hud){
@@ -1041,6 +1056,11 @@ private:
             self->hud_map_window_=h;SetWindowLongPtrW(h,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(self));}
         if(!self)return DefWindowProcW(h,msg,key,data);
         if(msg==WM_MOUSEACTIVATE)return MA_NOACTIVATE;
+#ifndef WUWA_SIDE_FIXTURE
+        if(!self->dispatching_pointer_&&(msg==WM_LBUTTONDOWN||msg==WM_LBUTTONUP||msg==WM_MOUSEMOVE)){
+            self->poll_pointer();return 0;
+        }
+#endif
         if(msg==WM_ERASEBKGND)return 1;
         if(msg==WM_SETCURSOR){SetCursor(LoadCursorW(nullptr,MAKEINTRESOURCEW(32512)));return TRUE;}
         if(msg==WM_PAINT){self->paint_hud_map();return 0;}
@@ -1162,6 +1182,11 @@ private:
             self->diag_window_=h;SetWindowLongPtrW(h,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(self));}
         if(!self)return DefWindowProcW(h,msg,key,data);
         if(msg==WM_MOUSEACTIVATE)return MA_NOACTIVATE;
+#ifndef WUWA_SIDE_FIXTURE
+        if(!self->dispatching_pointer_&&(msg==WM_LBUTTONDOWN||msg==WM_LBUTTONUP||msg==WM_MOUSEMOVE)){
+            self->poll_pointer();return 0;
+        }
+#endif
         if(msg==WM_ERASEBKGND)return 1;
         if(msg==WM_SETCURSOR){SetCursor(LoadCursorW(nullptr,MAKEINTRESOURCEW(32512)));return TRUE;}
         if(msg==WM_PAINT){self->paint_diag_window();return 0;}
@@ -1187,6 +1212,11 @@ private:
             self->window_=h;SetWindowLongPtrW(h,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(self));}
         if(!self)return DefWindowProcW(h,msg,key,data);
         if(msg==WM_MOUSEACTIVATE)return MA_NOACTIVATE;
+#ifndef WUWA_SIDE_FIXTURE
+        if(!self->dispatching_pointer_&&(msg==WM_LBUTTONDOWN||msg==WM_LBUTTONUP||msg==WM_MOUSEMOVE)){
+            self->poll_pointer();return 0;
+        }
+#endif
         if(msg==WM_ERASEBKGND)return 1;
         if(msg==WM_SETCURSOR){SetCursor(LoadCursorW(nullptr,MAKEINTRESOURCEW(32512)));return TRUE;}
         if(msg==WM_PAINT){self->paint();return 0;}
@@ -1220,6 +1250,7 @@ private:
         }
         if(msg==WM_LBUTTONUP){self->moving_=false;self->drag_=-1;if(GetCapture()==h)ReleaseCapture();return 0;}
         if(msg==WM_CAPTURECHANGED){self->moving_=false;self->drag_=-1;return 0;}
+        if(msg==WM_TIMER&&key==2){self->poll_pointer();return 0;}
         if(msg==WM_TIMER){
             if(!self->owner_active()||wuwa_ext_host::close_panel_requested.exchange(false,std::memory_order_relaxed)){self->clear_captured_keys();self->close();return 0;}
             const auto visual=self->fingerprint();
@@ -1278,6 +1309,30 @@ public:
         invalidate();return true;
     }
     bool visible()const{return window_&&IsWindowVisible(window_);}
+    // The game sees a frozen cursor. The panel consumes physical transitions once,
+    // regardless of whether a legacy button message reached its window.
+    bool primary_down_{};
+    bool dispatching_pointer_{};
+    void poll_pointer(){
+        if(!visible()||!owner_active()||dispatching_pointer_)return;
+        auto& cursor=wuwa_panel_cursor::control;
+        const bool down=cursor.primary_down();
+        const bool dragging=moving_||drag_>=0;
+        if(down==primary_down_&&!dragging)return;
+        POINT screen{};if(!cursor.actual_position(screen))return;
+        const bool changed=primary_down_!=down;
+        primary_down_=down;
+        for(HWND target:{diag_window_,hud_map_window_,window_}){
+            if(!target||!IsWindowVisible(target)||(dragging&&target!=window_))continue;
+            RECT bounds{};POINT p=screen;
+            if(!GetClientRect(target,&bounds)||!ScreenToClient(target,&p)||(!dragging&&!PtInRect(&bounds,p)))continue;
+            const UINT msg=changed?(down?WM_LBUTTONDOWN:WM_LBUTTONUP):WM_MOUSEMOVE;
+            dispatching_pointer_=true;
+            SendMessageW(target,msg,down?MK_LBUTTON:0,MAKELPARAM(p.x,p.y));
+            dispatching_pointer_=false;
+            break;
+        }
+    }
     bool open(HWND owner){
         if(visible())return true;if(owner_!=owner)positioned_=false;owner_=owner;
         if(!window_){
@@ -1288,12 +1343,14 @@ public:
         }
         position();if(!wuwa_panel_cursor::control.acquire(owner_,window_))return false;
         last_visual_=fingerprint();ShowWindow(window_,SW_SHOWNOACTIVATE);InvalidateRect(window_,nullptr,FALSE);
+        primary_down_=wuwa_panel_cursor::control.primary_down();
+        SetTimer(window_,2,16,nullptr);
         SetTimer(window_,1,100,nullptr);return true;
     }
     void close(){
         close_hud_map();close_diag_window();
         if(!window_)return;recording_=invalid_binding_=languages_open_=false;
-        if(GetCapture()==window_)ReleaseCapture();moving_=false;drag_=-1;KillTimer(window_,1);ShowWindow(window_,SW_HIDE);
+        if(GetCapture()==window_)ReleaseCapture();moving_=false;drag_=-1;KillTimer(window_,1);KillTimer(window_,2);ShowWindow(window_,SW_HIDE);
         wuwa_panel_cursor::control.release();if(dirty_){dirty_=!store.save();save_failed=dirty_;}
 #ifdef WUWA_DEVELOPER
         if(developer_dirty_){developer_dirty_=!wuwa_developer::store.save_modified();if(developer_dirty_){save_failed=true;wuwa_developer::action_result=3;}}

@@ -76,6 +76,7 @@ class Controller {
     float free_pitch_{},free_yaw_{};
     bool free_look_ready_{};
     wuwa_free_look_pad::Source free_pad_;
+    bool mecha_view_{};
     bool independent_{};uint64_t input_serial_{},consumed_serial_{};
     LookDelta configured_delta_{};uint64_t configured_generation_{};
     struct FreeLookFrame {uint64_t tick{},sample{};int mode{},device{},position{},flags{};bool active{},fallback{};float x{},y{},pitch{},yaw{},stock_pitch{},stock_yaw{};
@@ -126,7 +127,7 @@ public:
         if(in.flags==0x40000000)return 1;
         if(in.flags==0x20000000)return independent_?1:0;
         for(float x:{in.pitch,in.yaw,in.roll,in.forward,in.right,in.look_x,in.look_y,in.vx,in.vy,in.vz,in.ux,in.uy,in.uz,in.x,in.y,in.z,in.tx,in.ty,in.tz,in.sx,in.sy,in.sz,in.sex,in.sey,in.sez,in.tcx,in.tcy,in.tcz,in.tex,in.tey,in.tez,in.vehicle_speed,in.vehicle_yaw,in.vehicle_turn_rate,in.soar_turn_angle})if(!std::isfinite(x))return 0;
-        if(in.device<0||in.device>1||in.position<0||in.position>7)return 0;
+        if(in.device<0||in.device>1||in.position<0||in.position>8)return 0;
         thread_=GetCurrentThreadId();++samples_;
         const bool device_change=input_tick_&&input_.device!=in.device;
         const float alignment=input_.ux*in.ux+input_.uy*in.uy+input_.uz*in.uz;
@@ -165,7 +166,10 @@ public:
         if(wuwa_traversal_camera::ignored_air_mode(in.move)||(in.position==2&&in.move==28)){
             held_=false;return 1;
         }
-        const bool own=(in.flags&47)!=0||!(in.flags&16)||in.position==1||in.position==3||in.position>=4;
+        // Mecha can report airborne position 2 while the game is still
+        // applying pitch after the stick returns to neutral. Keep the same
+        // game-owned rotation as position 8 throughout the form.
+        const bool own=settings.editing_mecha||(in.flags&47)!=0||!(in.flags&16)||in.position==1||in.position==3||in.position>=4;
         if(own){held_=false;held_yaw_=in.yaw;last_native_delta_=last_velocity_delta_=0;reason_="GAME_ACTION_OR_TARGET_OWNS_LOOK";decision(0,now);return 1;}
         if(!held_){held_pitch_=in.pitch;held_yaw_=in.yaw;look_tick_=now;held_=true;}
         const bool horizontal=in.look_x!=0,vertical=in.look_y!=0;
@@ -193,6 +197,11 @@ public:
         }
         decision(gate,now);
         *pitch=held_pitch_;*yaw=held_yaw_;return 1;
+    }
+    Input mecha_input(uintptr_t pawn,uintptr_t controller,uint64_t now)const{
+        std::scoped_lock lock(mutex_);
+        if(pawn!=scope_.pawn||controller!=scope_.controller||!input_tick_||now<input_tick_||now-input_tick_>100)return {};
+        return input_;
     }
     CinemaInput cinema(uintptr_t pawn,uintptr_t controller,uint64_t now)const{
         std::scoped_lock lock(mutex_);
@@ -292,7 +301,7 @@ public:
         }
         const bool is_bike=motorcycle(input_);
         const bool is_soaring_now=wuwa_soaring_camera::matches(input_.position,input_.move,input_.vehicle_type,input_.motor_sub_state);
-        const bool lock_live_pivot=is_bike||is_soaring_now;
+        const bool lock_live_pivot=settings.editing_mecha||is_bike||is_soaring_now;
         // Logical actor coordinates may have a different world origin from the rendering frame.
         const Vec subject_origin=vehicle?Vec{root_arg[0]+input_.x,root_arg[1]+input_.y,root_arg[2]+input_.z}:Vec{input_.sx,input_.sy,input_.sz};
         const Vec target_point{root_arg[0]+input_.tx,root_arg[1]+input_.ty,root_arg[2]+input_.tz};
@@ -314,7 +323,10 @@ public:
         const float speed=std::hypot(velocity[0],velocity[1]);
         const Vec jump{root[0]-previous_root_[0],root[1]-previous_root_[1],root[2]-previous_root_[2]};
         const float jump_limit=(vehicle||input_.position==2)?2500.0f:250.0f;
-        const bool continuous=view_ready_&&now>=view_tick_&&now-view_tick_<=250&&length(jump)<jump_limit;
+        // A form change can keep the same pawn and camera generation.
+        const bool same_form=mecha_view_==settings.editing_mecha;
+        mecha_view_=settings.editing_mecha;
+        const bool continuous=same_form&&view_ready_&&now>=view_tick_&&now-view_tick_<=250&&length(jump)<jump_limit;
         const float dt=view_clock_.step(now,continuous);
         if(continuous){
             const auto old=gravity_rotation(up_);
@@ -573,6 +585,9 @@ public:
             out.fov=fov_.step(target_fov,dt,std::max(travel_ease,.6f))+effect.fov+1.8f*swing;
             out.roll=effect.roll;out.orbit_yaw=effect.orbit_yaw;out.takeoff_shot_weight=soar.active?soar.shot_weight:0.0f;
             out.roll_limit=effect.roll_limit;out.glide=glide||soar.active;
+            // The mecha director supplies lift separately. Do not stack
+            // airborne lag or the human framing height on the slider value.
+            if(mecha_view_){offset[2]=0;out.height=base_height;}
             out.offset=wuwa_head_rotation::rotate(q,offset);out.active=true;
             for(size_t i=0;i<3;++i)out.offset[i]+=root[i]-root_arg[i];
             out.weight=return_weight_.step(1,dt,.3f);suspended_=false;subject_=subject_bounds?input_.subject:pawn;target_=target_bounds?input_.target:0;

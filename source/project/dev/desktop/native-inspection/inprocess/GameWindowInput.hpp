@@ -364,7 +364,10 @@ inline LRESULT CALLBACK procedure(HWND window,UINT message,WPARAM key,LPARAM dat
             if(ctx->panel.visible()){
                 ctx->attack_input.cancel();
                 if(message==WM_SETCURSOR){SetCursor(LoadCursorW(nullptr,MAKEINTRESOURCEW(32512)));return TRUE;}
-                if(message==WM_INPUT)return DefWindowProcW(window,message,key,data);
+                if(message==WM_INPUT){
+                    if(ctx->foreground())ctx->panel.poll_pointer();
+                    return DefWindowProcW(window,message,key,data);
+                }
                 if(message>=WM_MOUSEFIRST && message<=WM_MOUSELAST)return 0;
             }
             ctx->observe_look(message,data);

@@ -6,6 +6,7 @@ struct DrawSliceHint {std::string_view label;uint32_t first,count;};
 inline constexpr DrawSliceHint draw_slice_hints[]{
 #include "LiliHeadSliceHints.inc"
 #include "MissingRoleSliceHints.inc"
+#include "CN40SliceHints.inc"
 {"R2T1AimisiGDMd10011-lod0",0,35064},
 {"R2T1AimisiGDMd10011-lod0",35064,33024},
 {"R2T1AimisiGDMd10011-lod0",68088,52890},

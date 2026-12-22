@@ -59,6 +59,40 @@ namespace WuWaCamera {
                 number=result;return true;
             }catch{return false;}
         }
+        // Keep the managed/native sample layout unchanged. Only the mech reads these high bits.
+        internal const int MechWater=512, MechFocus=1024, MechPassage=2048, MechStunt=4096, MechFight=8192;
+        internal static bool MechMotion(int position,int move) {
+            return position==8||move==39||move==40||move==44||move==45;
+        }
+        [ThreadStatic] private static Type mechMove,mechPassage,mechStunt,mechPerform;
+        [ThreadStatic] private static MethodInfo mechFocus;
+        private static int MechFlags(object camera,object input) {
+            object entity=Read(Read(camera,"CharacterEntityHandle"),"Entity")??Read(Read(input,"ActorComp"),"Entity");
+            if(entity==null)return 0;
+            MethodInfo get=Bind(entity.GetType(),"GetComponent",true) as MethodInfo;
+            if(get==null)return 0;
+            Assembly game=camera.GetType().Assembly;
+            if(mechMove==null||mechMove.Assembly!=game){
+                mechMove=game.GetType("MechaMoveComponent",false);
+                mechPassage=game.GetType("MechaSplineMoveComponent",false);
+                mechPerform=game.GetType("MechaPerformComponent",false);
+                mechStunt=game.GetType("Aki.Game.NewWorld.Player.Component.MechaStuntSessionComponent",false);
+                Type jet=game.GetType("CharacterJetFlightComponent",false);
+                mechFocus=jet==null?null:jet.GetMethod("IsInFocusMode",Instance,null,Type.EmptyTypes,null);
+            }
+            if(mechMove==null)return 0;
+            try{
+                object move=get.Invoke(entity,new object[]{mechMove});
+                if(move==null)return 0;
+                int flags=Integer(move,"InWater",0)!=0?MechWater:0;
+                object jet=Read(move,"JetFlightComp");
+                if(mechFocus!=null&&mechFocus.DeclaringType.IsInstanceOfType(jet)&&true.Equals(mechFocus.Invoke(jet,null)))flags|=MechFocus;
+                if(mechPassage!=null&&Integer(get.Invoke(entity,new object[]{mechPassage}),"InMechaAirPassage",0)!=0)flags|=MechPassage;
+                if(mechStunt!=null&&Read(get.Invoke(entity,new object[]{mechStunt}),"CurrentSession")!=null)flags|=MechStunt;
+                if(mechPerform!=null&&Integer(get.Invoke(entity,new object[]{mechPerform}),"CurMode",0)>1)flags|=MechFight;
+                return flags;
+            }catch(TargetInvocationException){return 0;}
+        }
         private static object Glide(object camera,object input) {
             try{
                 Assembly game=camera.GetType().Assembly;
@@ -74,9 +108,19 @@ namespace WuWaCamera {
                 return get==null?null:get.Invoke(entity,new object[]{type});
             }catch{return null;}
         }
+        // ResolveStuntSkillId covers scripted dives and fly-throughs. Equipped free stunts can use other IDs.
+        internal static bool StuntSkill(object skill) {
+            if(skill==null)return false;
+            switch(Integer(skill,"SkillId",0)){
+                case 71014301: case 71014201: case 71014001: case 71014101: case 71014401: case 71014502:return true;
+            }
+            string name=Read(skill,"SkillName") as string;
+            return name!=null&&(name.IndexOf("Stunt_",StringComparison.OrdinalIgnoreCase)>=0||name.Contains("特技"));
+        }
         internal static Sample ReadSample(object camera,object input,int position,int move,int vehicleType=-1) {
             Sample result=new Sample();result.MotorSubState=-1;result.SoarUpDown=1;
             result.VehicleType=vehicleType<0?Integer(Read(camera,"CharacterDriveVehicleComponent"),"VehicleTypeInt",0):vehicleType;
+            if(MechMotion(position,move))result.Flags|=MechFlags(camera,input);
             bool following=Integer(input,"InCameraFollowInput",0)!=0;
             if(following&&Integer(Read(camera,"CameraGuideController"),"ForceUsingCameraGuideParameters",-1)==0)
                 result.Flags|=CameraFollowOnly;
@@ -185,22 +229,28 @@ namespace WuWaCamera {
                 object inputs=input.GetValue(camera);if(inputs==null)return result;
                 object states=state.GetValue(inputs),moves=movement.GetValue(inputs),skills=skill.GetValue(inputs);
                 if(states==null||moves==null||skills==null)return result;
-                object anim=animation.GetValue(moves),instance=anim==null?null:role.GetValue(anim);if(instance==null)return result;
-                if(boundRole!=instance.GetType()){
-                    performance=Property(instance.GetType(),"bPerformance");performanceIndex=Property(instance.GetType(),"PerformanceIndex");
-                    stateSkill=Property(instance.GetType(),"bStateSkill");stateStand=Property(instance.GetType(),"bStateStand");
-                    if(performance.PropertyType!=typeof(bool)||performanceIndex.PropertyType!=typeof(int)||stateSkill.PropertyType!=typeof(bool)||stateStand.PropertyType!=typeof(bool))throw new InvalidOperationException("Action property types changed");
-                    boundRole=instance.GetType();
+                result.Position=Convert.ToInt32(getPosition.Invoke(states,null));result.Move=Convert.ToInt32(getMoveState.Invoke(states,null));
+                // The mech ABP need not expose a humanoid MainAnimInstanceRole.
+                object activeSkill=getSkill.Invoke(skills,null);
+                bool stunt=TraversalCameraSignals.StuntSkill(activeSkill);
+                if(!stunt&&!TraversalCameraSignals.MechMotion(result.Position,result.Move)){
+                    object anim=animation.GetValue(moves),instance=anim==null?null:role.GetValue(anim);if(instance==null)return result;
+                    if(boundRole!=instance.GetType()){
+                        performance=Property(instance.GetType(),"bPerformance");performanceIndex=Property(instance.GetType(),"PerformanceIndex");
+                        stateSkill=Property(instance.GetType(),"bStateSkill");stateStand=Property(instance.GetType(),"bStateStand");
+                        if(performance.PropertyType!=typeof(bool)||performanceIndex.PropertyType!=typeof(int)||stateSkill.PropertyType!=typeof(bool)||stateStand.PropertyType!=typeof(bool))throw new InvalidOperationException("Action property types changed");
+                        boundRole=instance.GetType();
+                    }
+                    result.Performance=(bool)performance.GetValue(instance,null)?1:0;result.PerformanceIndex=(int)performanceIndex.GetValue(instance,null);
+                    result.StateSkill=(bool)stateSkill.GetValue(instance,null)?1:0;result.StateStand=(bool)stateStand.GetValue(instance,null)?1:0;
                 }
-                result.Performance=(bool)performance.GetValue(instance,null)?1:0;result.PerformanceIndex=(int)performanceIndex.GetValue(instance,null);
-                result.StateSkill=(bool)stateSkill.GetValue(instance,null)?1:0;result.StateStand=(bool)stateStand.GetValue(instance,null)?1:0;
-                result.Skill=getSkill.Invoke(skills,null)!=null?1:0;
-                result.Position=Convert.ToInt32(getPosition.Invoke(states,null));result.Move=Convert.ToInt32(getMoveState.Invoke(states,null));result.Direction=Convert.ToInt32(getDirection.Invoke(states,null));
+                result.Skill=activeSkill!=null?1:0;
+                result.Direction=Convert.ToInt32(getDirection.Invoke(states,null));
                 object axes=getMove.Invoke(inputs,null),look=getLook.Invoke(inputs,null);
                 result.Forward=Number(moveX,axes);result.Right=Number(moveY,axes);result.LookYaw=Number(lookX,look);result.LookPitch=Number(lookY,look);
                 TraversalCameraSignals.Sample traversal=TraversalCameraSignals.ReadSample(camera,inputs,result.Position,result.Move);
                 result.VehicleType=traversal.VehicleType;result.MotorSubState=traversal.MotorSubState;
-                result.DynamicFlags=traversal.Flags;result.SoarUpDown=traversal.SoarUpDown;
+                result.DynamicFlags=traversal.Flags|(stunt?TraversalCameraSignals.MechStunt:0);result.SoarUpDown=traversal.SoarUpDown;
                 result.VehicleSpeed=traversal.Speed;result.VehicleTurnRate=traversal.TurnRate;result.SoarTurnAngle=traversal.SoarTurn;
                 result.Status=1;return result;
             }catch{faulted=true;result.Status=-1;result.Errors=++errors;return result;}

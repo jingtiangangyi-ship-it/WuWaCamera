@@ -257,7 +257,9 @@ public:
         if(!wuwa_body_move_policy::yaw(live,yaw)||1-2*(live[0]*live[0]+live[1]*live[1])<0.94f){handoff_locked("SCRIPT_TILTED_ACTION");return true;}
         if(active_target_&&active_target_!=target)policy_.handoff();
         const auto raw=input->snapshot(now);const auto frame=intent?wuwa_body_intent::frame(raw,*intent):raw;
-        auto decision=policy_.update(yaw,control[1],velocity[0],velocity[1],frame,target.generation,now,guard.allowed,true,(mode&255)==1);
+        const bool camera_relative=intent&&wuwa_client::update40();
+        auto decision=policy_.update(yaw,control[1],velocity[0],velocity[1],frame,target.generation,now,
+            guard.allowed,true,(mode&255)==1,camera_relative);
         const auto clock=soft_clock_();++soft_queries_;
         if(soft_owner_!=target){soft_turn_.reset();soft_owner_=target;soft_faulted_=false;soft_watching_=false;}
         const bool scope=soft_scope(target,now);soft_scope_rejected_+=!scope;

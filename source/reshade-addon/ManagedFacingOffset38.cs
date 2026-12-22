@@ -36,7 +36,7 @@ namespace WuWaCamera {
                 if(query(offsetPawn,-2,0,0,0,0)!=1||!ReferenceEquals(Read(offsetInput,"ActorComp"),offsetActor)||
                    !ReferenceEquals(Read(offsetInput,"MoveComp"),movement)||
                    (IntPtr)Read(Read(offsetActor,"ActorInternal"),"_NativePtr")!=offsetPawn||
-                   (bool)Read(offsetInput,"IsLocalInputInternal")||(bool)Read(offsetInput,"InCameraFollowInput")||
+                   CapabilityCompatibility.LocalInput(Read(offsetInput,CapabilityCompatibility.InputSpaceField))||(bool)Read(offsetInput,"InCameraFollowInput")||
                    (bool)Call(offsetInput,"IsActorRelativeMove")||(bool)Call(movement,"get_LockedRotation")||
                    (bool)Read(movement,"IsSpecialMove")||Convert.ToInt32(Call(offsetState,"get_PositionState"))!=0||
                    Call(Read(offsetInput,"SkillComponent"),"get_CurrentSkill")!=null){observe(offsetPawn,3102,0);return;}

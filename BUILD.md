@@ -1,13 +1,14 @@
-# WuWaCamera 1.1 · source revision 1.0.3.84
+# WuWaCamera 1.2 · Wuthering Waves 4.0
 
 [中文首页](README.md) · [English overview](README.en.md)
 
 | Distribution | Internal build | SHA-256 of WuWaCamera.addon64 |
 |---|---|---|
-| This source baseline · tag `v1.1-r84` | `1.0.3.84-interaction-universal` | `e9e40b963ae2de468e3e60f3334e2173ab34fb6185e9b96c4fe894a770f9a4f4` |
+| Universal 1.2 · `v1.2` | `1.0.3.85-4.0-universal-r16` | `1fcebeb891ba6ecfa09813245694e46916280923258326b69799372cf68a3de9` |
+| GitHub 1.1 · tag `v1.1-r84` | `1.0.3.84-interaction-universal` | `e9e40b963ae2de468e3e60f3334e2173ab34fb6185e9b96c4fe894a770f9a4f4` |
 | Previous GameBanana 1.1 · historical only | `1.0.3.19-fp-sensory-v5-clean-universal` | `4d6c837b001f351f7b4e5748eb1fae02e45fc925c1c6cef4bed9b4d99cc89322` |
 
-新版源码包含自适应转身、广角畸变校正、世界标点对齐和 InteractionViewV3。仅以 3.8 官服反馈为基础。表中记录原构建指纹，公开重编的文件会不同。旧版 1.1 与 GitHub 旧下载不属于本标签。
+发布包 `WuWaCamera-1.2-Universal.zip` 的 SHA-256 为 `f0d568a0ae6f6acc00b4f1c7e5b0b1908b557a87b42fad85dc277d53a7598e9a`。F11 标题显示 V1.2，运行日志沿用 R16 标识。表中哈希对应发布成品，公开重编会生成新的托管模块 ID 和文件哈希。
 
 ## Build on Windows x64
 

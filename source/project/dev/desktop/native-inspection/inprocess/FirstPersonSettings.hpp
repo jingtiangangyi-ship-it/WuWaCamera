@@ -79,6 +79,9 @@ struct Values {
     int fp_headbob_strength{35}; // 0..100 subtle breathing + stride rhythm.
     bool fp_listener_at_eye{};
     float fp_panini_strength{0.18f}; // 0.05..0.50 UE4 r.Upscale.Panini.D live strength.
+    bool mecha_camera{true};
+    int mecha_intensity{100};
+    bool editing_mecha{}; // Snapshot context, never persisted as an option.
 };
 inline void set_combat_view_mode(Values& v,int mode) noexcept {
     v.combat_view_mode=std::clamp(mode,0,3);
@@ -175,6 +178,7 @@ inline Values bounded(Values v) {
     }
     v.shoulder_lateral_cm=std::clamp(v.shoulder_lateral_cm,0,60);
     v.soaring_intensity=std::clamp(v.soaring_intensity,0,150);
+    v.mecha_intensity=std::clamp(v.mecha_intensity,0,150);
     v.motorcycle_intensity=std::clamp(v.motorcycle_intensity,0,150);
     v.shoulder_idle_delay_s=std::clamp(v.shoulder_idle_delay_s,5,60);
     const Values defaults;
@@ -208,6 +212,20 @@ inline std::array<float,3> eye_offset(const Values& v,float /*yaw*/,const std::a
 class Store {
     mutable std::mutex mutex_;
     Values values_;
+    struct MechaShoulder {
+        int distance{130},height{100},lateral{35};
+        bool right{true},center{};
+        void apply(Values& v)const{
+            v.shoulder_distance_cm=distance;v.shoulder_height_tenths_cm=height;
+            v.shoulder_lateral_cm=lateral;v.shoulder_right=right;v.shoulder_center=center;
+        }
+    } mecha_;
+    bool mecha_active_{};
+    Values selected()const{
+        auto v=values_;
+        if(mecha_active_){mecha_.apply(v);v.editing_mecha=true;}
+        return v;
+    }
     std::atomic<int> hud_flags_{wuwa_settings::hud_flags(values_)};
     std::wstring path_;
     uint64_t body_revision_{};
@@ -216,8 +234,11 @@ public:
     BodyPreference body_preference()const{
         std::scoped_lock lock(mutex_);return {wuwa_settings::effective(values_).body_follow_camera,body_revision_};
     }
-    Values get() const {std::scoped_lock lock(mutex_);return values_;}
-    Values active() const {std::scoped_lock lock(mutex_);return effective(values_);}
+    Values get() const {std::scoped_lock lock(mutex_);return selected();}
+    Values select_form(bool mecha){
+        std::scoped_lock lock(mutex_);mecha_active_=mecha;return effective(selected());
+    }
+    Values active() const {std::scoped_lock lock(mutex_);return effective(selected());}
     int hud_flags() const {
         return hud_flags_.load(std::memory_order_relaxed) |
             ((idle_cinema_hide_hud.load(std::memory_order_relaxed) ||
@@ -226,6 +247,12 @@ public:
     void set(Values v) {
         std::scoped_lock lock(mutex_);v=bounded(v);
         if(effective(v).body_follow_camera!=effective(values_).body_follow_camera||v.hide_head!=values_.hide_head||v.body_follow_mode!=values_.body_follow_mode)++body_revision_;
+        if(v.editing_mecha){
+            mecha_={v.shoulder_distance_cm?v.shoulder_distance_cm:130,v.shoulder_height_tenths_cm,v.shoulder_lateral_cm,v.shoulder_right,v.shoulder_center};
+            v.shoulder_distance_cm=values_.shoulder_distance_cm;v.shoulder_height_tenths_cm=values_.shoulder_height_tenths_cm;
+            v.shoulder_lateral_cm=values_.shoulder_lateral_cm;v.shoulder_right=values_.shoulder_right;v.shoulder_center=values_.shoulder_center;
+            v.shoulder_preset=values_.shoulder_preset;v.editing_mecha=false;
+        }
         values_=v;
         hud_flags_.store(wuwa_settings::hud_flags(values_),std::memory_order_relaxed);
     }
@@ -274,7 +301,10 @@ public:
             read(L"FPAutoFocusDoFEnabled",0)==1,read_float(L"FPAutoFocusDoFStrength",defaults.fp_autofocus_dof_strength),
             read(L"EyeCustomOffset",0)==1,read(L"EyeForwardTenthsCm",0,INT_MIN,INT_MAX),read(L"EyeVerticalTenthsCm",0,INT_MIN,INT_MAX),
             combat_mode,read(L"FPHeadbobStrength",defaults.fp_headbob_strength,0,100),read(L"FPListenerAtEye",0)==1,
-            read_float(L"FPPaniniStrength",defaults.fp_panini_strength)});
+            read_float(L"FPPaniniStrength",defaults.fp_panini_strength),
+            read(L"MechaCamera",1)==1,read(L"MechaIntensity",100,0,150)});
+        mecha_={read(L"MechaDistanceCm",130,70,450),read(L"MechaHeightTenthsCm",100,-250,250),
+            read(L"MechaLateralCm",35,0,60),read(L"MechaRight",1)==1,read(L"MechaCenter",0)==1};
         // Repair only the unversioned V0.5 default tuple; retain explicit custom profiles.
         if(!read(L"DefaultsVersion",0)&&values_.near_clip_tenths==0&&values_.follow_stability==60){
             values_.near_clip_tenths=20;values_.follow_stability=100;
@@ -318,6 +348,13 @@ public:
             WritePrivateProfileStringW(L"FirstPerson",L"SoaringTakeoffShot",values_.soaring_takeoff_shot?L"1":L"0",path_.c_str()) &&
             WritePrivateProfileStringW(L"FirstPerson",L"MotorcycleCamera",values_.motorcycle_camera?L"1":L"0",path_.c_str()) &&
             WritePrivateProfileStringW(L"FirstPerson",L"MotorcycleIntensity",std::to_wstring(values_.motorcycle_intensity).c_str(),path_.c_str()) &&
+            WritePrivateProfileStringW(L"FirstPerson",L"MechaDistanceCm",std::to_wstring(mecha_.distance).c_str(),path_.c_str()) &&
+            WritePrivateProfileStringW(L"FirstPerson",L"MechaHeightTenthsCm",std::to_wstring(mecha_.height).c_str(),path_.c_str()) &&
+            WritePrivateProfileStringW(L"FirstPerson",L"MechaLateralCm",std::to_wstring(mecha_.lateral).c_str(),path_.c_str()) &&
+            WritePrivateProfileStringW(L"FirstPerson",L"MechaRight",mecha_.right?L"1":L"0",path_.c_str()) &&
+            WritePrivateProfileStringW(L"FirstPerson",L"MechaCenter",mecha_.center?L"1":L"0",path_.c_str()) &&
+            WritePrivateProfileStringW(L"FirstPerson",L"MechaCamera",values_.mecha_camera?L"1":L"0",path_.c_str()) &&
+            WritePrivateProfileStringW(L"FirstPerson",L"MechaIntensity",std::to_wstring(values_.mecha_intensity).c_str(),path_.c_str()) &&
             WritePrivateProfileStringW(L"FirstPerson",L"MotorcycleAutoFollow",values_.motorcycle_auto_follow?L"1":L"0",path_.c_str()) &&
             WritePrivateProfileStringW(L"FirstPerson",L"ShoulderIdleCinema",values_.shoulder_idle_cinema?L"1":L"0",path_.c_str()) &&
             WritePrivateProfileStringW(L"FirstPerson",L"ShoulderIdleDelaySec",std::to_wstring(values_.shoulder_idle_delay_s).c_str(),path_.c_str()) &&

@@ -24,6 +24,7 @@ class Control {
     SetPosition set_position_{};GetPosition get_position_{};Clip clip_{};
     Capture capture_{};Release release_capture_{};Cursor cursor_{};Show show_{};Key async_key_{};
     std::atomic<bool> active_{false};
+    std::atomic<bool> closing_click_{false};
     std::atomic<HWND> owner_{nullptr},panel_{nullptr};
     std::atomic<uint64_t> frozen_{},restore_position_{};
     RECT clip_before_{};HWND capture_before_{};HCURSOR cursor_before_{};
@@ -148,6 +149,7 @@ public:
         active_.store(true);++sessions;return true;
     }
     void release(){
+        if(active_.load())closing_click_=foreground()&&mouse_down();
         if(!active_.exchange(false))return;
         if(GetCapture()==panel_.load())release_capture_();
         int show_count{};
@@ -179,6 +181,17 @@ public:
         owner_.store(nullptr);panel_.store(nullptr);
     }
     bool active()const{return active_.load();}
+    bool primary_down()const{return async_key_&&(async_key_(VK_LBUTTON)&0x8000)!=0;}
+    bool mouse_down()const{return primary_down()||(async_key_&&(async_key_(VK_RBUTTON)&0x8000)!=0);}
+    bool consumes_actions(){
+        if(blocked())return true;
+        if(!closing_click_)return false;
+        if(mouse_down())return true;
+        closing_click_=false;
+        return false;
+    }
+    std::atomic<uintptr_t> look_owner{};
+    uintptr_t preview_owner()const{return blocked()?look_owner.load():0;}
     bool ready()const{return ready_.load();}
     BOOL actual_position(POINT& value)const{return get_position_?get_position_(&value):GetCursorPos(&value);}
     void stop(){release();for(auto& hook:hooks_)if(hook.enabled())(void)hook.disable();ready_=false;}

@@ -130,7 +130,7 @@ namespace WuWaCamera {
                 if (moveState == 6 || moveState == 7) sprintStopGraceUntil = now + TimeSpan.TicksPerMillisecond * 400;
                 else if (hasMoveInput) sprintStopGraceUntil = 0;
                 bool inSprintGrace = !hasMoveInput && moveState != 6 && moveState != 7 && now < sprintStopGraceUntil;
-                int gate = ((bool)Read(input, "IsLocalInputInternal") ? 1 : 0) |
+                int gate = (CapabilityCompatibility.LocalInput(Read(input,CapabilityCompatibility.InputSpaceField)) ? 1 : 0) |
                     ((bool)Read(input, "InCameraFollowInput") ? 2 : 0) |
                     ((bool)Call(input, "IsActorRelativeMove") ? 4 : 0) |
                     ((bool)Call(movement, "get_LockedRotation") ? 8 : 0) |

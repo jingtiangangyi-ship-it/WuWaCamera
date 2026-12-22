@@ -21,13 +21,14 @@ inline constexpr size_t pose_array_base_offset=0x630;
 inline constexpr size_t pose_array_stride=0x10;
 inline constexpr size_t pose_read_index_offset=0x6c4;
 inline size_t active_pose_array_offset(uintptr_t mesh,wuwa_anchor::Reader reader,int32_t* read_index_out=nullptr){
+    const auto base_offset=wuwa_client::update40()?0x678:pose_array_base_offset;
     int32_t read_index{};
-    if(wuwa_anchor::field(reader,mesh,pose_read_index_offset,read_index)&&(read_index==0||read_index==1)){
+    if(wuwa_anchor::field(reader,mesh,wuwa_client::update40()?0x70c:pose_read_index_offset,read_index)&&(read_index==0||read_index==1)){
         if(read_index_out)*read_index_out=read_index;
-        return pose_array_base_offset+static_cast<size_t>(read_index)*pose_array_stride;
+        return base_offset+static_cast<size_t>(read_index)*pose_array_stride;
     }
     if(read_index_out)*read_index_out=-1;
-    return pose_array_base_offset;
+    return base_offset;
 }
 inline bool transform(const wuwa_bone_capture::RawPose& raw,wuwa_eye::Transform& out) {
     float values[12]{};std::memcpy(values,raw.bytes.data(),sizeof(values));
@@ -49,6 +50,10 @@ class Source {
     wuwa_animation_clock::Reading (*sample_clock_)()=wuwa_animation_clock::read;
     wuwa_animation_clock::Reading last_clock_{};
     wuwa_eye::Vec raw_world_{},center_world_{};
+    wuwa_eye::Vec mecha_root_{},flight_offset_{};
+    bool flight_ready_{};
+    float flight_peak_cm_{},flight_step_peak_cm_{};
+    uint64_t mecha_root_tick_{};
     uint64_t precise_steps_{},coarse_same_tick_steps_{},clock_fallbacks_{};
     double last_delta_ms_{};float last_filter_alpha_{1};
     wuwa_eye::Vec filtered_component_{};
@@ -174,7 +179,7 @@ public:
         pawn_=root_=mesh_=asset_=0;names_={};parent_.reset();calibrated_=filtered_=false;last_tick_=0;
         last_masked_tick_=swap_grace_until_=0;
         native_eye_profile_=nullptr;native_eye_active_=model_eye_selected_=false;asset_label_.clear();
-        last_clock_={};raw_world_=center_world_={};last_delta_ms_=0;last_filter_alpha_=1;
+        flight_ready_=false;mecha_root_tick_=0;last_clock_={};raw_world_=center_world_={};last_delta_ms_=0;last_filter_alpha_=1;
         mesh_rotation_={0,0,0,1};
         view_axis_.reset();view_indices_.fill(-1);character_view_={};view_reason_="WAITING_FOR_SAMPLE";view_method_="NONE";
 #ifdef WUWA_SELF_CLEARANCE
@@ -186,19 +191,22 @@ public:
         mesh=wuwa_form_mesh::state.read(actor,0x140000000ULL,reader_).mesh;
         return calibrated_ && actor.pawn==pawn_ && actor.root==root_ &&
             mesh==mesh_ &&
-            wuwa_anchor::field(reader_,mesh,wuwa_bone_names::asset_offset,asset) && asset==asset_ &&
+            wuwa_anchor::field(reader_,mesh,wuwa_bone_names::current_asset_offset(),asset) && asset==asset_ &&
             wuwa_anchor::field(reader_,mesh,0,type) && type==0x140000000ULL+wuwa_client::rva(wuwa_bone_names::observed_mesh_vtable_rva);
     }
-    bool sample(const wuwa_anchor::Snapshot& actor,uintptr_t base,uint64_t now,wuwa_eye::Vec& world,bool follow=false,float fallback_yaw=0,bool calibrate_view=true) {
+    bool sample(const wuwa_anchor::Snapshot& actor,uintptr_t base,uint64_t now,wuwa_eye::Vec& world,bool follow=false,float fallback_yaw=0,bool calibrate_view=true,bool stunt_flight=false) {
         character_view_={};view_reason_=follow?"WAITING_FOR_FACE_CALIBRATION":"DISABLED";
         if(!follow){if(view_axis_.ready())++view_generation_;view_axis_.reset();view_method_="NONE";}
         if(!actor.actor_readable)return fail("HEAD_ACTOR_NOT_READY");
         uintptr_t mesh{},asset{},type{};
         const auto form=wuwa_form_mesh::state.read(actor,base,reader_);
         mesh=form.mesh;
-        const float pose_limit=form.suizhe?wuwa_form_mesh::suizhe_pose_limit:600.0f;
+        // A flying stunt animates the whole mech away from its movement root for several frames.
+        // Keep regular stale-mesh recovery separate from this intentional movement.
+        const bool aerial_mecha=form.mecha&&stunt_flight;
+        float pose_limit=aerial_mecha?1500.f:form.suizhe?wuwa_form_mesh::suizhe_pose_limit:600.0f;
         if(!wuwa_anchor::object_pointer(mesh) ||
-           !wuwa_anchor::field(reader_,mesh,wuwa_bone_names::asset_offset,asset))return fail("HEAD_MESH_LINK_INVALID");
+           !wuwa_anchor::field(reader_,mesh,wuwa_bone_names::current_asset_offset(),asset))return fail("HEAD_MESH_LINK_INVALID");
         if(!wuwa_anchor::field(reader_,mesh,0,type) || type!=base+wuwa_client::rva(wuwa_bone_names::observed_mesh_vtable_rva))
             return fail("HEAD_COMPONENT_TYPE_CHANGED");
         int32_t read_index_before{};
@@ -326,6 +334,39 @@ public:
             }
         }
 #ifdef WUWA_SELF_CLEARANCE
+        // During a fast maneuver the mesh can still belong to the previous root sample.
+        // Rebase only that translation, before constructing both the eye and collision capsules.
+        if(form.mecha&&model_eye&&!aerial_mecha){
+            const auto eye=wuwa_eye::apply(mesh_pose,*target);
+            const auto distance2=[](const auto& a,const auto& b){
+                float sum=0;for(size_t i=0;i<3;++i){const float d=a[i]-b[i];sum+=d*d;}return sum;
+            };
+            if(distance2(eye,actor.pivot)<=pose_limit*pose_limit){
+                mecha_root_=actor.pivot;mecha_root_tick_=now;
+            }else if(mecha_root_tick_&&now>=mecha_root_tick_&&now-mecha_root_tick_<=100&&
+                     distance2(eye,mecha_root_)<300.f*300.f&&distance2(actor.pivot,mecha_root_)<1800.f*1800.f){
+                for(size_t i=0;i<3;++i)mesh_pose.translation[i]+=actor.pivot[i]-mecha_root_[i];
+                filtered_=false;
+            }
+        }
+        if(aerial_mecha){
+            mecha_root_tick_=0;
+            // A sustained roll moves the rendered cockpit well outside the
+            // movement root. Extend the envelope only along a continuous path
+            // on the same identified mesh. Reject teleports and stale samples.
+            if(model_eye&&flight_ready_&&now>=last_tick_&&now-last_tick_<=100){
+                const auto eye=wuwa_eye::apply(mesh_pose,*target);
+                float step2=0;
+                for(size_t i=0;i<3;++i){
+                    const float d=eye[i]-actor.pivot[i]-flight_offset_[i];
+                    step2+=d*d;
+                }
+                if(std::isfinite(step2))flight_step_peak_cm_=std::max(flight_step_peak_cm_,std::sqrt(step2));
+                if(step2<=400.f*400.f)pose_limit=3000.f;
+            }
+            // The 35 ms local pose filter trails the cockpit during a roll.
+            filtered_=false;
+        }
         self_geometry_=self_selection_.read(actor,mesh,asset,before,reference,mesh_pose,reader_,pose_limit,
             form.suizhe?wuwa_form_mesh::suizhe_head_radius:0.0f);
         if(!self_geometry_.valid)last_self_failure_=self_selection_.reason;
@@ -344,7 +385,7 @@ public:
            !wuwa_anchor::field(reader_,mesh,pose_offset,after) || std::memcmp(&before,&after,sizeof(before))!=0 ||
            !wuwa_bone_capture::read_pose(mesh+0x1e0,mesh_final,reader_) || mesh_raw.bytes!=mesh_final.bytes ||
            (final_mesh=wuwa_form_mesh::state.read(actor,base,reader_).mesh)!=mesh ||
-           !wuwa_anchor::field(reader_,mesh,wuwa_bone_names::asset_offset,final_asset) || final_asset!=asset ||
+           !wuwa_anchor::field(reader_,mesh,wuwa_bone_names::current_asset_offset(),final_asset) || final_asset!=asset ||
            !wuwa_anchor::field(reader_,actor.pawn,0x1a0,final_root) || final_root!=actor.root)
             return fail("HEAD_SAMPLE_IDENTITY_OR_HEADER_CHANGED");
         if(follow&&view_ok){
@@ -389,7 +430,10 @@ public:
         world=wuwa_eye::apply(mesh_pose,filtered_component_);
         float distance2=0;
         for(size_t i=0;i<3;++i){const auto d=world[i]-actor.pivot[i];distance2+=d*d;}
+        if(aerial_mecha&&std::isfinite(distance2))flight_peak_cm_=std::max(flight_peak_cm_,std::sqrt(distance2));
         if(!wuwa_eye::finite(world) || distance2>pose_limit*pose_limit)return fail("HEAD_WORLD_REFERENCE_OUT_OF_BOUNDS");
+        flight_ready_=aerial_mecha&&model_eye;
+        if(flight_ready_)for(size_t i=0;i<3;++i)flight_offset_[i]=world[i]-actor.pivot[i];
         mesh_rotation_=mesh_pose.rotation;
         filtered_=true;last_tick_=now;last_clock_=clock;last_world=world;++samples;
         if(read_index_before==1)++pose_buffer_slot1_reads;
@@ -406,6 +450,7 @@ public:
         file<<",\"last_failed_view_body\":[";
         for(size_t i=0;i<last_failed_body_.size();++i){if(i)file<<',';vector(last_failed_body_[i]);}file<<"],";
 #ifdef WUWA_SELF_CLEARANCE
+        file<<"\"mecha_raw_eye_peak_cm\":"<<flight_peak_cm_<<",\"mecha_eye_step_peak_cm\":"<<flight_step_peak_cm_<<',';
         file<<"\"self_geometry_samples\":"<<self_selection_.samples<<",\"self_geometry_failures\":"<<self_selection_.failures
             <<",\"self_geometry_partial_frames\":"<<self_selection_.partial_frames
             <<",\"self_geometry_last_failure\":\""<<last_self_failure_<<"\""

@@ -24,7 +24,7 @@ struct Scope {
     bool torso_yaw_offset_valid{};
     bool idle_performing{};
     bool (*input_blocked)(void*){};
-    bool gliding{};
+    bool gliding{},mecha_stunt{};
 };
 class Guard {
     std::mutex mutex_;Scope scope_;wuwa_anchor::Reader reader_;
@@ -66,7 +66,7 @@ class Guard {
     }
     wuwa_view_angle::IdleObservation action_observation_;
     float action_half_{};
-    float action_center_{};
+    float action_center_{},hover_center_{};
     float gravity_reference_{};
     uint64_t gravity_reference_tick_{};
     uint64_t observation_samples_{},observation_limits_{},observation_follow_suppressed_{};
@@ -89,14 +89,19 @@ class Guard {
         const auto form=wuwa_form_mesh::state.read(anchor,s.base,reader_);
         const auto mesh=form.mesh;
         if(mesh!=s.mesh||
-           !wuwa_anchor::field(reader_,mesh,wuwa_bone_names::asset_offset,asset)||asset!=s.asset||
+           !wuwa_anchor::field(reader_,mesh,wuwa_bone_names::current_asset_offset(),asset)||asset!=s.asset||
            !reader_(s.root+0x1e0,&q,sizeof(q)))return false;
         reason_="ROOT_QUATERNION_INVALID";float length{};for(auto v:q){if(!std::isfinite(v))return false;length+=v*v;}
         if(length<0.98f||length>1.02f)return false;
         if(!gravity_body&&1-2*(q[0]*q[0]+q[1]*q[1])<0.999f){reason_="NONSTANDARD_GRAVITY_GAME_ROTATION";return false;}
         yaw=static_cast<float>(std::atan2(2.0*(q[3]*q[2]+q[0]*q[1]),1.0-2.0*(q[1]*q[1]+q[2]*q[2]))*180.0/3.141592653589793);
-        const auto action=actions_.read(anchor,s.base,now);reason_=action.reason;if(!action.valid)return false;mode=action.mode;
-        if(action.kind==wuwa_action_anchor::Kind::swim)limits={75,-55,65,true};
+        const auto action=actions_.read(anchor,s.base,now,form.mecha);reason_=action.reason;if(!action.valid)return false;mode=action.mode;
+        if(form.mecha&&action.mech_flight()){
+            // Focus flight steers from the game camera. Do not clamp its steering yaw.
+            limits={90,-85,85,false};
+        }else if(form.mecha&&action.mech_hover()){
+            limits={90,-75,75,!s.mecha_stunt};
+        }else if(action.kind==wuwa_action_anchor::Kind::swim)limits={75,-55,65,true};
         else if(action.kind==wuwa_action_anchor::Kind::climb)limits={60,-60,70,true};
         else if(s.gliding&&action.kind==wuwa_action_anchor::Kind::other)limits={60,-75,75,true};
         else limits={90,-75,75,action.mode!=1&&action.mode!=2};
@@ -235,7 +240,16 @@ public:
             ++accepted_;++modes_[mode];
             return 1;
         }
-        if(mode!=1||settings.body_follow_mode==1){observation_.reset();idle_turn_.reset();idle_blocked_=idle_turn_armed_=false;reset_adaptive();}
+        const bool hover=scope_.asset&&mode==6&&limits.action_yaw&&wuwa_render_witness::bus.read().asset_family==78;
+        if(hover&&settings.body_follow_mode==0){
+            // While inspecting the armor use the heading at entry, not each idle animation's yaw.
+            if(!adaptive_looking_down_)hover_center_=reference;
+            if(update_adaptive_lookdown(pitch,settings.fov,now)){
+                hover_center_=wuwa_view_angle::yaw(hover_center_,reference,12.f);
+                reference=hover_center_;
+            }
+            observation_.reset();idle_turn_.reset();idle_turn_armed_=false;
+        }else if(mode!=1||settings.body_follow_mode==1){observation_.reset();idle_turn_.reset();idle_blocked_=idle_turn_armed_=false;reset_adaptive();}
         else {
             const float clamped_pitch=settings.character_facing_view?wuwa_view_angle::pitch(pitch,limits):pitch;
             const bool lookdown=update_adaptive_lookdown(clamped_pitch,settings.fov,now);
@@ -322,6 +336,8 @@ public:
             view=wuwa_head_rotation::angles(wuwa_head_rotation::multiply(inverse,wuwa_head_rotation::quaternion(view)));
         }
         const auto original=view;
+        if(mode==6&&limits.action_yaw&&adaptive_looking_down_&&wuwa_render_witness::bus.read().asset_family==78)
+            reference=wuwa_view_angle::yaw(hover_center_,reference,12.f);
         if(settings.character_facing_view)view[0]=wuwa_view_angle::pitch(view[0],limits);
         if(mode==1&&observation_.active()){
             const float player_yaw=wuwa_view_angle::wrap(view[1]-animation_yaw);

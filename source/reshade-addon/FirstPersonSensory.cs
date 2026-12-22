@@ -584,15 +584,19 @@ namespace WuWaCamera {
                 return result;
             }
             private Hit SampleHitFiltered(MethodInfo fn,object[] args,double projectedSpan,double offset,bool identify,IDisposable ignoreList,ref FocusSample sample){
-                Hit result=SampleHit(fn,args,projectedSpan,offset,identify||getName!=null,ref sample);
-                if(result.Raw&&IsIgnoredFocusProxy(result.Actor,result.Component)){
-                    if(result.ActorObj!=null&&ignoreList!=null){
-                        try{add.Invoke(ignoreList,new object[]{result.ActorObj});}catch(Exception){}
-                        result=SampleHit(fn,args,projectedSpan,offset,identify||getName!=null,ref sample);
-                    }
-                    if(result.Raw&&IsIgnoredFocusProxy(result.Actor,result.Component))return Miss();
+                const int maxProxySkips=4;
+                Hit result=Miss();
+                object lastIgnored=null;
+                for(int attempt=0;attempt<=maxProxySkips;attempt++){
+                    result=SampleHit(fn,args,projectedSpan,offset,identify||getName!=null,ref sample);
+                    if(!result.Raw||!IsIgnoredFocusProxy(result.Actor,result.Component))return result;
+                    if(attempt==maxProxySkips||result.ActorObj==null||ignoreList==null||ReferenceEquals(result.ActorObj,lastIgnored))
+                        return Miss();
+                    lastIgnored=result.ActorObj;
+                    try{add.Invoke(ignoreList,new object[]{result.ActorObj});}
+                    catch(Exception){return Miss();}
                 }
-                return result;
+                return Miss();
             }
             private object ResolveChannel(object collision){
                 object wrapped=convertChannel.Invoke(null,new object[]{collision});
@@ -732,9 +736,12 @@ namespace WuWaCamera {
                 Hit diagnostic=objectPenetration.Raw?objectPenetration:(visibilityPenetration.Raw?visibilityPenetration:sceneCenter);
                 if((!sceneCenter.Raw||Finite(sceneCenter.Depth))&&Finite(objectCenter.Depth)&&objectCenter.Depth<=sceneCenter.Depth+5){
                     sample.Source="obj";
-                    // NPC CollisionCylinder sits ~35 cm in front of the actual face; offset inward so focus lands on the face.
+                    // NPC CollisionCylinder sits ~35 cm in front of the actual face; offset inward without crossing the wall behind.
                     float objDepth=objectCenter.Depth;
-                    if(ContainsIgnoreCase(objectCenter.Component,"CollisionCylinder"))objDepth+=35f;
+                    if(ContainsIgnoreCase(objectCenter.Component,"CollisionCylinder")){
+                        objDepth+=35f;
+                        if(Finite(sceneCenter.Depth)&&sceneCenter.Depth>5f)objDepth=Math.Min(objDepth,sceneCenter.Depth-5f);
+                    }
                     sample.Depth=objDepth;diagnostic=objectCenter;
                 }else if(Finite(visibility.Depth)&&visibility.Depth<=sceneCenter.Depth-15){
                     sample.Source="vis";sample.Depth=visibility.Depth;diagnostic=visibility;

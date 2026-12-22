@@ -20,6 +20,40 @@ namespace WuWaCamera {
         private static Query query;
         private static Observe observe;
         private static Follow follow;
+        private static MethodInfo setPanelLook;
+        private static object panelOwner;
+        private static IntPtr panelPawn;
+        private static float panelPitch, panelYaw;
+        private static void HoldPanelAngles(IntPtr pawn, object currentArm, object desiredArm) {
+            if (panelPawn != pawn) {
+                panelPitch = (float)pitch.GetValue(currentArm);
+                panelYaw = (float)yaw.GetValue(currentArm);
+                if (!Finite(panelPitch) || !Finite(panelYaw)) return;
+                panelPawn = pawn;
+            }
+            pitch.SetValue(currentArm, panelPitch);
+            yaw.SetValue(currentArm, panelYaw);
+            pitch.SetValue(desiredArm, panelPitch);
+            yaw.SetValue(desiredArm, panelYaw);
+        }
+        private static void UpdatePanelLook(object next) {
+            if (ReferenceEquals(next, panelOwner)) return;
+            try { ChangePanelLook(next); }
+            catch (TargetInvocationException) { observe(41); }
+        }
+        private static void ChangePanelLook(object next) {
+            if (panelOwner != null) {
+                if ((bool)Call(panelOwner, "IsValid"))
+                    setPanelLook.Invoke(panelOwner, new object[] { false });
+                panelOwner = null;
+                panelPawn = IntPtr.Zero;
+                if (follow != null) follow(IntPtr.Zero, IntPtr.Zero, 0, 0, 42);
+            }
+            if (next == null || !(bool)Call(next, "IsValid")) return;
+            setPanelLook.Invoke(next, new object[] { true });
+            panelOwner = next;
+            if (follow != null) follow(IntPtr.Zero, (IntPtr)controllerPointer.GetValue(next), 0, 0, 42);
+        }
         private static Form form;
         [StructLayout(LayoutKind.Sequential)]
         private struct ShoulderInput {
@@ -78,6 +112,7 @@ namespace WuWaCamera {
         private static Action<object> originalSprint;
         private static Func<object, float, object, object> originalCommand;
         private static Func<object, string, bool, bool> originalInputAction;
+        private static readonly System.Collections.Generic.List<string> panelActions = new System.Collections.Generic.List<string>();
         private static PropertyInfo inputSettingsInstance, inputDistributeInstance;
         private static MethodInfo isInputKeyDown, isAllowZoomInput, isAllowMoveInput, inputActionKeyMap;
         private static bool quickAdjustBound, quickAdjustFailed, gamepadCycleL3WasDown;
@@ -130,6 +165,7 @@ namespace WuWaCamera {
         private static float reverseSpeed;
         private static bool reverseRequested;
         private static IntPtr followLastPawn;
+        private static bool holdMoveFacing, explicitYawInput;
         private static long followSprintGraceUntil, followTransitionGraceUntil, followResumeRampUntil;
         private static bool followWasBlocked;
         [ThreadStatic] private static bool reentered;
@@ -318,7 +354,7 @@ namespace WuWaCamera {
         private static void BindShoulder(Type type){
             Type input=cameraInput.FieldType;
             shoulderActor=Field(input,"ActorComp");shoulderState=Field(input,"StateComp");shoulderMove=Field(input,"MoveComp");shoulderSkill=Field(input,"SkillComponent");
-            shoulderLocal=Field(input,"IsLocalInputInternal");shoulderFollow=Field(input,"InCameraFollowInput");
+            shoulderLocal=Field(input,CapabilityCompatibility.InputSpaceField);shoulderFollow=Field(input,"InCameraFollowInput");
             shoulderAxes=input.GetMethod("GetMoveVectorCache",Type.EmptyTypes);
             shoulderPosition=Getter(shoulderState.FieldType,"PositionState");shoulderMovement=Getter(shoulderState.FieldType,"MoveState");
             shoulderLocked=Getter(shoulderMove.FieldType,"LockedRotation");shoulderCurrentSkill=Getter(shoulderSkill.FieldType,"CurrentSkill");
@@ -436,9 +472,11 @@ namespace WuWaCamera {
             sample.Ux=Coordinate(up,vectorX);sample.Uy=Coordinate(up,vectorY);sample.Uz=Coordinate(up,vectorZ);
             // Subject displacement is zero unless a distinct riding subject is available.
             if(normal)sample.Flags|=16;
-            if((bool)shoulderLocal.GetValue(input))sample.Flags|=2;
+            if(CapabilityCompatibility.LocalInput(shoulderLocal.GetValue(input)))sample.Flags|=2;
             if(inFollow||guided)sample.Flags|=32;
-            bool currentSkill=skill!=null&&shoulderCurrentSkill.Invoke(skill,null)!=null;
+            object activeSkill=skill==null?null:shoulderCurrentSkill.Invoke(skill,null);
+            bool currentSkill=activeSkill!=null;
+            if(TraversalCameraSignals.StuntSkill(activeSkill))sample.DynamicFlags|=TraversalCameraSignals.MechStunt;
             if((bool)shoulderLocked.Invoke(move,null)||currentSkill)sample.Flags|=4;
             if(cinemaQuery!=null)SampleCinemaFlags(input,move,currentSkill,ref sample);
             object vehicle=shoulderVehicleActor.GetValue(camera);
@@ -525,7 +563,7 @@ namespace WuWaCamera {
                     object input = cameraInput.GetValue(camera), handle = entityHandle.GetValue(camera);
                     object entity = handle == null || !(bool)Member(handle, "IsInit") ? null : swimEntity.GetValue(handle);
                     object swim = entity == null ? null : getSwim.Invoke(entity, new object[] { swimType });
-                    if (input != null && swim != null && !(bool)Read(input, "IsLocalInputInternal") && !(bool)Read(input, "InCameraFollowInput") &&
+                    if (input != null && swim != null && !CapabilityCompatibility.LocalInput(Read(input,CapabilityCompatibility.InputSpaceField)) && !(bool)Read(input, "InCameraFollowInput") &&
                         ReferenceEquals(swimActor.GetValue(swim), Read(input, "ActorComp")) && ReferenceEquals(swimMove.GetValue(swim), Read(input, "MoveComp"))) {
                         object actor = swimActor.GetValue(swim), move = swimMove.GetValue(swim);
                         object point = swimPoint.GetValue(swim), normal = swimNormal.GetValue(swim);
@@ -564,6 +602,7 @@ namespace WuWaCamera {
         }
         private static void Bind(Type type) {
             character = Field(type, "Character"); controller = Field(type, "CharacterController");
+            setPanelLook = controller.FieldType.GetMethod("SetIgnoreLookInput", new Type[] { typeof(bool) });
             cameraGravityUp = Field(type, "GravityUp");
             cameraInput = Field(type, "CharacterInputComponent");
             zoomController = Field(type, "CameraInputController");
@@ -784,6 +823,14 @@ namespace WuWaCamera {
         public static bool FilterInputAction(object ctrl, string action, bool pressed) {
             bool block = false;
             if (!inputActionReentered && !string.IsNullOrEmpty(action)) {
+                // A panel click can reach the game through its action dispatcher even
+                // when the OS mouse message was consumed. Pair only presses we own.
+                if (!pressed && panelActions.Remove(action)) return true;
+                if (pressed && follow != null && follow(IntPtr.Zero, IntPtr.Zero, 0, 0, 43) == 1) {
+                    if (!panelActions.Contains(action)) panelActions.Add(action);
+                    return true;
+                }
+                if (pressed) panelActions.Remove(action);
                 if(pressed)CinemaNotice(3);
                 inputActionReentered = true;
                 try {
@@ -854,7 +901,7 @@ namespace WuWaCamera {
         private static bool OwnedBackwardInput(object input) {
             object camera = activeCamera == null ? null : activeCamera.Target;
             if (camera == null || camera.GetType() != cameraType || !ReferenceEquals(cameraInput.GetValue(camera), input) ||
-                (bool)Read(input, "IsLocalInputInternal") || (bool)Read(input, "InCameraFollowInput") || !Backward(input)) return false;
+                CapabilityCompatibility.LocalInput(Read(input,CapabilityCompatibility.InputSpaceField)) || (bool)Read(input, "InCameraFollowInput") || !Backward(input)) return false;
             object pawn = character.GetValue(camera), owner = controller.GetValue(camera);
             return pawn != null && owner != null && follow((IntPtr)pawnPointer.GetValue(pawn), (IntPtr)controllerPointer.GetValue(owner), 0, 0.016f, 2) == 1;
         }
@@ -949,7 +996,7 @@ namespace WuWaCamera {
                         object input = cameraInput.GetValue(camera);
                         object pawn = character.GetValue(camera), owner = controller.GetValue(camera);
                         if (input != null && pawn != null && owner != null && ReferenceEquals(Read(input, "StateComp"), state) &&
-                            !(bool)Read(input, "IsLocalInputInternal") && !(bool)Read(input, "InCameraFollowInput") && Backward(input)) {
+                            !CapabilityCompatibility.LocalInput(Read(input,CapabilityCompatibility.InputSpaceField)) && !(bool)Read(input, "InCameraFollowInput") && Backward(input)) {
                             block = follow((IntPtr)pawnPointer.GetValue(pawn), (IntPtr)controllerPointer.GetValue(owner), 0, 0.016f, 2) == 1;
                             if (block) RequestReverseSprint(input);
                         }
@@ -1114,12 +1161,13 @@ namespace WuWaCamera {
             long now = DateTime.UtcNow.Ticks;
             if (followLastPawn != pawn) {
                 followLastPawn = pawn;
+                holdMoveFacing = false;
                 followSprintGraceUntil = 0;
                 followTransitionGraceUntil = now + TimeSpan.TicksPerMillisecond * 200;
                 followResumeRampUntil = 0;
                 followWasBlocked = true;
             }
-            if ((bool)Read(input, "IsLocalInputInternal") || (bool)Read(input, "InCameraFollowInput")) { followWasBlocked = true; observe(101); return; }
+            if (CapabilityCompatibility.LocalInput(Read(input,CapabilityCompatibility.InputSpaceField)) || (bool)Read(input, "InCameraFollowInput")) { followWasBlocked = true; observe(101); return; }
             if (Backward(input) && Convert.ToInt32(Call(state, "get_MoveState")) == 6 && follow(pawn, owner, requestedYaw, dt, 2) == 1) {
                 Call(state, "SprintRelease"); observe(8);
             }
@@ -1143,6 +1191,11 @@ namespace WuWaCamera {
             if (now < followTransitionGraceUntil || inSprintGrace || BodyAnimationOwnsRotation(actor, movement, state)) {
                 followWasBlocked = true;
                 return;
+            }
+            if (CapabilityCompatibility.InputSpaceField == "InputDirectSpaceInternal") {
+                if (explicitYawInput) holdMoveFacing = false;
+                else if (hasMoveInput) holdMoveFacing = true;
+                if (holdMoveFacing) return;
             }
             int word = follow(pawn, owner, requestedYaw, dt, 0); if ((word & 65536) == 0) return;
             if (followWasBlocked) {
@@ -1182,7 +1235,7 @@ namespace WuWaCamera {
 
         private static void FollowGravityBody(object camera, IntPtr pawn, IntPtr owner, float lookPitch, float lookYaw, float dt) {
             if (follow == null || !Finite(dt) || dt<=0 || dt>0.25f || !Finite(lookPitch) || !Finite(lookYaw)) return;
-            object input=cameraInput.GetValue(camera);if(input==null || (bool)Read(input,"IsLocalInputInternal") || (bool)Read(input,"InCameraFollowInput"))return;
+            object input=cameraInput.GetValue(camera);if(input==null || CapabilityCompatibility.LocalInput(Read(input,CapabilityCompatibility.InputSpaceField)) || (bool)Read(input,"InCameraFollowInput"))return;
             object look=lookInput.Invoke(input,null);float turn=(float)ManagedViewGuard.lookYaw.GetValue(look),pitchInput=(float)ManagedViewGuard.lookPitch.GetValue(look);
             if(!Finite(turn)||!Finite(pitchInput)||(turn==0&&pitchInput==0))return;
             object actor=Read(input,"ActorComp"), move=Read(input,"MoveComp"), state=Read(input,"StateComp"), skill=Read(input,"SkillComponent");
@@ -1207,6 +1260,7 @@ namespace WuWaCamera {
             observe(follow(pawn,owner,targetYaw,dt,5)==1?13:14);
         }
         private static void ResetHeldView() {
+            holdMoveFacing = false;
             if (heldReady) observe(22);
             heldReady = false; heldCamera = null; heldPawn = heldOwner = IntPtr.Zero; heldEpoch = 0;
         }
@@ -1242,7 +1296,7 @@ namespace WuWaCamera {
                 (move == null || (bool)Member(move,"IsStandardGravity"));
         }
         private static bool StablePlayerView(object input) {
-            if (input == null || (bool)Read(input, "IsLocalInputInternal") || (bool)Read(input, "InCameraFollowInput")) return false;
+            if (input == null || CapabilityCompatibility.LocalInput(Read(input,CapabilityCompatibility.InputSpaceField)) || (bool)Read(input, "InCameraFollowInput")) return false;
             object state = Read(input, "StateComp");
             if (state == null) return false;
             int position=Convert.ToInt32(Call(state,"get_PositionState"));
@@ -1255,7 +1309,7 @@ namespace WuWaCamera {
         private static void ObserveLocomotion(object camera, IntPtr pawn, IntPtr owner, float requestedYaw, float dt) {
             if (follow == null) return;
             object input = cameraInput.GetValue(camera);
-            if(input==null||(bool)Read(input,"IsLocalInputInternal")||(bool)Read(input,"InCameraFollowInput")) {
+            if(input==null||CapabilityCompatibility.LocalInput(Read(input,CapabilityCompatibility.InputSpaceField))||(bool)Read(input,"InCameraFollowInput")) {
                 follow(pawn,owner,requestedYaw,dt,7);return;
             }
             object state=Read(input,"StateComp");
@@ -1284,6 +1338,7 @@ namespace WuWaCamera {
             return (bool)Member(role,"bStateStand")&&!(bool)Member(role,"bStateSkill")&&!idlePerformanceHeld;
         }
         private static bool HoldView(object camera, IntPtr pawn, IntPtr owner, float dt, ref float p, ref float y, ref float r) {
+            explicitYawInput = false;
             object input = cameraInput.GetValue(camera);
             if (follow == null || dt <= 0 || dt > 0.25f || !StablePlayerView(input)) { ResetHeldView(); return false; }
             int epoch = follow(pawn, owner, y, dt, 3);
@@ -1291,6 +1346,7 @@ namespace WuWaCamera {
             object axes = lookInput.Invoke(input, null);
             float turn = (float)lookYaw.GetValue(axes), look = (float)lookPitch.GetValue(axes);
             if (!Finite(turn) || !Finite(look)) { ResetHeldView(); return false; }
+            explicitYawInput = Math.Abs(turn) > 0.0001f;
             bool same = heldReady && heldEpoch == epoch && heldPawn == pawn && heldOwner == owner && heldCamera != null && ReferenceEquals(heldCamera.Target, camera);
             // The game has already applied sensitivity and inversion to the desired angles.
             // Accept each axis only while that engine input axis is active, not an idle auto turn.
@@ -1311,14 +1367,19 @@ namespace WuWaCamera {
                     try { MaintainReverseSprint(camera); }
                     catch { try { EndReverseSprint(); } catch { } observe(34); }
                     object pawn = character.GetValue(camera), owner = controller.GetValue(camera);
+                    if (setPanelLook != null && follow != null)
+                        UpdatePanelLook(pawn != null && follow(IntPtr.Zero, IntPtr.Zero, 0, dt, 41) == 1 && GameOwnsForeground() ? owner : null);
                     object currentCamera = current.GetValue(camera), desiredCamera = desired.GetValue(camera);
                     if(inputChords!=null&&(pawn==null||owner==null||currentCamera==null||desiredCamera==null||
                        gamepadMode==null||!gamepadMode()||!GameOwnsForeground()||!AllowGamepadCameraInput()))inputChords=null;
                     if (pawn != null && owner != null && currentCamera != null && desiredCamera != null) {
                         object a = arm.GetValue(currentCamera), b = arm.GetValue(desiredCamera);
                         if (a != null && b != null) {
-                            float p = (float)pitch.GetValue(b), y = (float)yaw.GetValue(b), r = (float)roll.GetValue(b);
                             IntPtr pawnId = (IntPtr)pawnPointer.GetValue(pawn), ownerId = (IntPtr)controllerPointer.GetValue(owner);
+                            if (pawnId != IntPtr.Zero && ReferenceEquals(panelOwner,owner) && StablePlayerView(cameraInput.GetValue(camera)))
+                                HoldPanelAngles(pawnId,a,b);
+                            else panelPawn = IntPtr.Zero;
+                            float p = (float)pitch.GetValue(b), y = (float)yaw.GetValue(b), r = (float)roll.GetValue(b);
                             if(inputChords!=null){
                                 bool quick=follow(pawnId,ownerId,-1,.016f,39)==1,cycle=follow(pawnId,ownerId,-1,.016f,40)==1;
                                 inputChords.RetainScope(pawnId,ownerId,quick,cycle);
@@ -1386,6 +1447,8 @@ namespace WuWaCamera {
                     reentered = false;
                 }
             } else if (!reentered) { ReleaseSensory(); ReleaseCinema(); inputChords=null; ReleaseAnimationRate(); try { EndReverseSprint(); } catch { observe(34); } }
+            if (!reentered && panelOwner != null && (faulted || camera == null || camera.GetType() != cameraType))
+                UpdatePanelLook(null);
             original(camera, dt);
         }
     }

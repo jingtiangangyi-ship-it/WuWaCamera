@@ -6693,10 +6693,12 @@ inline constexpr std::array<Rewrite,6682> rewrites{{
 {"R2T1ZhezhiMd10011-lod4",694,{{865,866,867}},{{1535,1532,1529}}},
 {"R2T1ZhezhiMd10011-lod4",695,{{867,868,865}},{{1535,1529,1532}}},
 }};
-inline bool verified(std::string_view label,uint32_t width,uint32_t slot,const unsigned char* before,const unsigned char* after){
-if(width!=2&&width!=4)return false;const auto entries=label=="R2T1PlayerFemaleMd10011_v38-lod3"?std::span<const Rewrite>(female38_rewrites):label.starts_with("R2T1LiliMd10011-")?std::span<const Rewrite>(lili_rewrites):std::span<const Rewrite>(rewrites);auto it=std::lower_bound(entries.begin(),entries.end(),std::pair{label,slot},[](const Rewrite& a,const auto& b){return std::pair{a.label,a.slot}<b;});
-if(it==entries.end()||it->label!=label||it->slot!=slot)return false;for(size_t i=0;i<3;++i){uint32_t a{},b{};std::memcpy(&a,before+i*width,width);std::memcpy(&b,after+i*width,width);if(a!=it->before[i]||b!=it->after[i])return false;}return true;}
 struct Fallback {std::string_view label;uint32_t first,count,offset,size;const uint32_t* data{};};
+#include "CN40NeckCaps.inc"
+inline bool verified(std::string_view label,uint32_t width,uint32_t slot,const unsigned char* before,const unsigned char* after){
+if(width!=2&&width!=4)return false;const auto entries=label.find("_v40-lod")!=std::string_view::npos?std::span<const Rewrite>(cn40_rewrites):label=="R2T1PlayerFemaleMd10011_v38-lod3"?std::span<const Rewrite>(female38_rewrites):label.starts_with("R2T1LiliMd10011-")?std::span<const Rewrite>(lili_rewrites):std::span<const Rewrite>(rewrites);auto it=std::lower_bound(entries.begin(),entries.end(),std::pair{label,slot},[](const Rewrite& a,const auto& b){return std::pair{a.label,a.slot}<b;});
+if(it==entries.end()||it->label!=label||it->slot!=slot)return false;for(size_t i=0;i<3;++i){uint32_t a{},b{};std::memcpy(&a,before+i*width,width);std::memcpy(&b,after+i*width,width);if(a!=it->before[i]||b!=it->after[i])return false;}return true;}
+
 #include "LiliNeckFallbacks.inc"
 #include "AdditionalNeckCaps.inc"
 #include "MissingRoleNeckCaps.inc"
@@ -6790,7 +6792,7 @@ inline constexpr Fallback fallbacks[]{
 {"SS1Huli-lod2",4086,4446,5928,108},
 {"SS1Huli-lod3",3138,2988,6036,84},
 };
-inline const Fallback* find_fallback(std::string_view label){for(const auto& f:missing_fallbacks)if(f.label==label)return &f;for(const auto& f:additional_fallbacks)if(f.label==label)return &f;for(const auto& f:lili_fallbacks)if(f.label==label)return &f;for(const auto& f:fallbacks)if(f.label==label)return &f;return nullptr;}
+inline const Fallback* find_fallback(std::string_view label){for(const auto& f:cn40_fallbacks)if(f.label==label)return &f;for(const auto& f:missing_fallbacks)if(f.label==label)return &f;for(const auto& f:additional_fallbacks)if(f.label==label)return &f;for(const auto& f:lili_fallbacks)if(f.label==label)return &f;for(const auto& f:fallbacks)if(f.label==label)return &f;return nullptr;}
 inline const Fallback* fallback(std::string_view label,uint64_t first,uint32_t count){const auto* f=find_fallback(label);return f&&f->first==first&&f->count==count?f:nullptr;}
 inline uint32_t fallback_index(const Fallback& plan,size_t index){if(plan.data)return plan.data[plan.offset+index];return plan.label.starts_with("R2T1LiliMd10011-")?lili_indices[plan.offset+index]:indices[plan.offset+index];}
 inline constexpr std::string_view fallback_label="R2T1KatixiyaMd10011-lod4";

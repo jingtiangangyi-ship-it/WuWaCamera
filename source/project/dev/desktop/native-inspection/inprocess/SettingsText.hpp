@@ -13,14 +13,14 @@ enum class Id {
     idle_compensation,attack_compensation,diag_title,diag_open,diag_all_ok,diag_blocked,diag_waiting,
     diag_sec_base,diag_sec_facing,diag_sec_view,diag_sec_hud,diag_sec_action,diag_status_ok,diag_status_wait,diag_status_blocked,flight_dynamic_chase,flight_dynamic_chase_help,
     fp_module_title,fp_module_off_help,shoulder_module_title,shoulder_module_off_help,diag_status_off,
-    soaring_camera,soaring_intensity,soaring_takeoff_shot,motorcycle_camera,motorcycle_intensity,motorcycle_auto_follow,dynamic_camera_help,
+    soaring_camera,soaring_intensity,soaring_takeoff_shot,motorcycle_camera,motorcycle_intensity,motorcycle_auto_follow,mecha_camera,mecha_intensity,dynamic_camera_help,
     shoulder_idle_cinema,shoulder_idle_delay_short,fp_sensory,fp_autofocus,eye_advanced,eye_forward_cm,eye_vertical_cm,
     combat_off,combat_fp_shoulder,combat_fp_orig,combat_all_orig,
     combat_help_0,combat_help_1,combat_help_2,combat_help_3,
     fp_headbob,fp_headbob_off,fp_autofocus_help,diag_log_hint,fp_listener,fp_distortion,fp_distortion_help,panini_paused,panini_checking,body_adaptive,body_adaptive_help,count
 };
 inline constexpr std::array<std::array<const wchar_t*,3>,static_cast<size_t>(Id::count)> entries{{
-    {L"相机设置 · V1.0",L"Camera settings · V1.0",L"カメラ設定・V1.0"},
+    {L"相机设置 · V1.2",L"Camera settings · V1.2",L"カメラ設定・V1.2"},
     {L"关闭 ×",L"Close ×",L"閉じる ×"},
     {L"通用",L"General",L"一般"},
     {L"第一人称",L"First person",L"一人称"},
@@ -179,6 +179,8 @@ inline constexpr std::array<std::array<const wchar_t*,3>,static_cast<size_t>(Id:
     {L"摩托赛车镜头",L"Motorcycle camera",L"バイクカメラ"},
     {L"摩托强度：%d%%",L"Motorcycle intensity: %d%%",L"バイク強度：%d%%"},
     {L"自动追尾回正",L"Auto chase recenter",L"自動追尾回正"},
+    {L"隧凯动态镜头",L"Mecha camera",L"メカ動的カメラ"},
+    {L"隧凯强度：%d%%",L"Mecha intensity: %d%%",L"メカ強度：%d%%"},
     {L"",L"",L""},
     {L"待机电影视角",L"Idle cinema",L"待機シネマ"},
     {L"%d秒",L"%ds",L"%d秒"},
@@ -245,6 +247,8 @@ inline const wchar_t* get(Id id,int language){
     case Id::soaring_takeoff_shot:return std::array{L"이륙 클로즈업",L"План взлёта",L"起飛展翼特寫"}[index];
     case Id::motorcycle_camera:return std::array{L"바이크 카메라",L"Камера мотоцикла",L"摩托賽車鏡頭"}[index];
     case Id::motorcycle_intensity:return std::array{L"바이크 강도: %d%%",L"Интенсивность мотоцикла: %d%%",L"摩托強度：%d%%"}[index];
+    case Id::mecha_camera:return std::array{L"메카 카메라",L"Камера меха",L"隧凱動態鏡頭"}[index];
+    case Id::mecha_intensity:return std::array{L"메카 강도: %d%%",L"Интенсивность меха: %d%%",L"隧凱強度：%d%%"}[index];
     case Id::motorcycle_auto_follow:return std::array{L"자동 후방 정렬",L"Автовозврат камеры",L"自動追尾回正"}[index];
     case Id::dynamic_camera_help:return std::array{L"",L"",L""}[index];
     case Id::shoulder_idle_cinema:return std::array{L"대기 시네마",L"Кино в простое",L"待機電影視角"}[index];
@@ -294,7 +298,7 @@ inline const wchar_t* get(Id id,int language){
     case Id::hud_open_map:return std::array{L"HUD 배치도 열기 (%d/9 숨김)",L"Открыть схему HUD (%d/9)",L"開啟介面隱藏示意圖（已選 %d/9）"}[index];
     case Id::hud_map_title:return std::array{L"사용자 지정 HUD 배치도 (클릭하여 전환)",L"Схема скрытия HUD (клик — переключить)",L"自訂介面隱藏示意圖（點擊模組切換）"}[index];
     case Id::hud_map_legend:return std::array{L"강조 = 숨김   점선 = 표시",L"Голубой = скрыть   Пунктир = показать",L"亮青 = 隱藏   虛線 = 顯示"}[index];
-    case Id::title: return std::array{L"카메라 설정 · V1.0",L"Камера · V1.0",L"相機設定 · V1.0"}[index];
+    case Id::title: return std::array{L"카메라 설정 · V1.2",L"Камера · V1.2",L"相機設定 · V1.2"}[index];
     case Id::game_default: return std::array{L"게임 기본값",L"Как в игре",L"跟隨遊戲"}[index];
     case Id::action_compensation: return std::array{L"동작 보정 (동작에 맞춰 시점 회전)",L"Компенсация (камера следует поворотам)",L"動作補償（隨動作輕微轉動鏡頭）"}[index];
     case Id::shake_overridden: return std::array{L"머리 흔들림: 눈 위치 안정화 중 (저장 %d%%)",L"Качание: %d%% (стабилизация глаз)",L"頭部晃動：眼位穩定接管（已儲存 %d%%）"}[index];

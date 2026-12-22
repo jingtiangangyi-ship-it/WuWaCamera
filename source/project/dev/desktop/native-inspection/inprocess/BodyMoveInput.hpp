@@ -71,6 +71,8 @@ class Input {
     }
 public:
     bool configured()const{std::scoped_lock lock(mutex_);return bindings_.valid;}
+    // Controller axes can resume without a single Win32 keyboard or mouse event.
+    void resume_game_axes(){std::scoped_lock lock(mutex_);permitted_=true;}
     bool non_sprint_action(uint64_t now)const{
         std::scoped_lock lock(mutex_);
         return !bindings_.valid||!permitted_||(down_&bindings_.actions&~bindings_.sprint).any()||

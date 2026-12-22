@@ -62,11 +62,18 @@ inline bool matches(std::string_view hash) {
     if(build==Build::portable)return hash==portable_identity;
     return hash==(build==Build::legacy?legacy_hash:build==Build::cn_20261018?cn_hash:build==Build::bilibili_20261018?bilibili_hash:global_hash);
 }
+inline constexpr std::string_view cn40_hash="a79a2a6fa2ecb5c9ad23316b30270be6a61861ac7794c25c347fff9ee9982d10";
+inline constexpr std::string_view bili40_hash="b1cad02e2aeb681e44082d0a49e86a7d1535c07b10bbf5d15e55217d64b64930";
+inline constexpr std::string_view global40_hash="0abe9f76e60aee73e207294b68d5cb27e671fbb53d0e289ddb50f4e822d13a78";
+inline bool update40(){return matches(cn40_hash)||matches(bili40_hash)||matches(global40_hash);}
 inline bool update38(){
     return matches(update38_hash)||matches(global38_hash)||
         (selected.load()==Build::portable&&portable_ready.load()&&portable_timestamp>0x6ad00000);
 }
 inline const char* name() {
+    if(matches(bili40_hash))return "BILIBILI_40_20261222_REVIEWED";
+    if(matches(global40_hash))return "GLOBAL_40_20261222_REVIEWED";
+    if(matches(cn40_hash))return "CN_40_20261222_REVIEWED";
     const auto build=selected.load();
     if(build==Build::portable)return portable_identity==update38_hash?"CN_38_20261112_REVIEWED":portable_identity==global38_hash?"GLOBAL_38_20261113_REVIEWED":"PORTABLE_CN_CONTRACTS_VERIFIED";
     return build==Build::legacy?"CN_61746CA0_LEGACY":build==Build::cn_20261018?"CN_C4956C30_20261018":build==Build::bilibili_20261018?"BILIBILI_0B934428_20261018":"GLOBAL_4D1EB012_20261018";

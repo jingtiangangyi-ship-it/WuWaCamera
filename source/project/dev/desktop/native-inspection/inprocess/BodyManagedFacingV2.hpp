@@ -3,6 +3,7 @@
 #include "BodyFacingBridge.hpp"
 #include "NativeViewGuard.hpp"
 #include "ShoulderZoom.hpp"
+#include "PanelCursorControl.hpp"
 #include "ShoulderActionCamera.hpp"
 #include "SwimSurface.hpp"
 #include "PortableManagedRuntime.hpp"
@@ -195,7 +196,7 @@ class Bridge {
         auto& error=view?view_error_:compatibility_error_;
         if(compatibility_guids_[0].empty())compatibility_guids_=assembly_guids_;
         else if(compatibility_guids_!=assembly_guids_){error="Assembly set changed during contract verification";return -1;}
-        const auto file=view?directory_/L"managed-view-v1.0.26"/L"WuWaCamera.ManagedViewGuard.dll":directory_/L"managed-facing-v1.0"/L"WuWaCamera.ManagedFacing.dll";
+        const auto file=view?directory_/L"managed-view-v1.0.27"/L"WuWaCamera.ManagedViewGuard.dll":directory_/L"managed-facing-v1.0"/L"WuWaCamera.ManagedFacing.dll";
         auto*& cached_image=view?view_helper_image_:facing_helper_image_;
         void* image=cached_image;
         if(!image){
@@ -261,7 +262,10 @@ class Bridge {
             if(!result)result=wuwa_view_guard::guard.apply(pawn,controller,pitch,yaw,roll,dt,p,y,r);}
         catch(...){instance_->view_faulted_=true;wuwa_view_guard::guard.ready=false;++instance_->view_exceptions_;}
 #ifdef WUWA_ACTION_POSE_TRACE
-        if(result==1)wuwa_action_signals::observer.poll(pawn,controller,GetTickCount64());
+        // Input locks must not starve the motion observer during an owned first-person stunt.
+        const auto view=wuwa_render_witness::bus.read();
+        if(result==1||(view.pawn==pawn&&view.asset_family==78&&view.mode==3&&view.first_person_output))
+            wuwa_action_signals::observer.poll(pawn,controller,GetTickCount64());
 #endif
         SetLastError(error);return result;
     }
@@ -370,6 +374,7 @@ class Bridge {
         else if(result==36)++instance_->independent_look_errors_;
         else if(result==38)++instance_->zoom_capability_errors_;
         else if(result==39)++instance_->shoulder_capability_errors_;
+        else if(result==41)++instance_->view_exceptions_;
         else if(result==-2)++instance_->form_exceptions_;
         else if(result<0){instance_->view_faulted_=true;wuwa_view_guard::guard.ready=false;++instance_->view_exceptions_;}
         SetLastError(error);
@@ -378,7 +383,15 @@ class Bridge {
         const auto error=GetLastError();int result{};float actual{};
         if(!instance_->view_active_.load(std::memory_order_acquire)){SetLastError(error);return 0;}
         try{
-            if(complete==40){
+            if(complete==43){
+                result=wuwa_panel_cursor::control.consumes_actions()?1:0;
+            }else if(complete==42){
+                wuwa_panel_cursor::control.look_owner.store(controller);
+            }else if(complete==41){
+                // Retire a released closing click even if it produced no game action.
+                (void)wuwa_panel_cursor::control.consumes_actions();
+                result=wuwa_panel_cursor::control.active()?1:0;
+            }else if(complete==40){
                 if(!wuwa_settings::store.get().gamepad_cycle_view||!wuwa_settings::gamepad_cycle_allowed.load(std::memory_order_acquire))result=0;
                 else{if(requested>=0.5f)wuwa_settings::gamepad_cycle_requests.store(1,std::memory_order_release);result=1;}
             }else if(complete==39){
@@ -425,7 +438,7 @@ class Bridge {
         view_stage_="VERIFY_VIEW_HELPER";
         void* image=view_helper_image_;
         if(!image){
-            const auto file=directory_/L"managed-view-v1.0.26"/L"WuWaCamera.ManagedViewGuard.dll";
+            const auto file=directory_/L"managed-view-v1.0.27"/L"WuWaCamera.ManagedViewGuard.dll";
             if(!hash_matches(file,view_helper_sha256))throw std::runtime_error("View helper hash changed");
             const auto path=file.u8string();auto* assembly=mono<void*>("mono_domain_assembly_open",domain,reinterpret_cast<const char*>(path.c_str()));
             image=assembly?mono<void*>("mono_assembly_get_image",assembly):nullptr;
@@ -695,8 +708,8 @@ class Bridge {
         else stage_="READY_DISABLED_PENDING_LIVE_ADMISSION";
     }
 public:
-    inline static constexpr const char* view_helper_sha256="477bceeffad3468297104fbfde7fe98cca87b42a307413e445cfb6cb346e16c1";
-    inline static constexpr const char* helper_sha256="cde287810f1b78d8c505c2e52768c2ed62a333b0ec38da4a3939a319f62d582e";
+    inline static constexpr const char* view_helper_sha256="b257cab9afb25093811a9a3891e6f4eeefcac4bae6104c6450be713542b56dad";
+    inline static constexpr const char* helper_sha256="6d43839013b858808a6315133045285d256b2816450654791ac043de9a43e9e0";
     void defer_until_live_world(bool defer){live_world_admitted_.store(!defer,std::memory_order_release);}
     void admit_live_world(){live_world_admitted_.store(true,std::memory_order_release);}
     bool live_world_admitted()const{return live_world_admitted_.load(std::memory_order_acquire);}

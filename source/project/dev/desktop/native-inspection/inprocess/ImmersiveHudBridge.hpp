@@ -396,7 +396,7 @@ public:
     void fixture_runtime(HMODULE runtime){runtime_=runtime;}
     std::string fixture_string(void* value,size_t limit=8192){return string_value(value,limit);}
 #endif
-    inline static constexpr const char* helper_sha256="c8613a0f43cbd998abe5398126f41337f8cff9d9803ecfc1af35cc82916c406a";
+    inline static constexpr const char* helper_sha256="c971f23ae9ffd52f3cbf90e35df73f55a7b87a0c5ff903d2286e7f47a511cc3f";
     void reconcile(bool enable_hud,bool enable_cam=true)noexcept {
         try {
             std::unique_lock lock(mutex_,std::try_to_lock);

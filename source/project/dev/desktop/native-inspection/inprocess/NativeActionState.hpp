@@ -12,6 +12,8 @@ struct State {
     uint64_t tick{};
     uint8_t mode{},custom{};
     bool valid{};
+    bool mech_hover()const{return valid&&mode==6&&custom==16;}
+    bool mech_flight()const{return valid&&mode==6&&custom==17;}
     wuwa_action_anchor::Kind kind{wuwa_action_anchor::Kind::unknown};
     const char* reason{"ACTION_STATE_NOT_READ"};
 };
@@ -44,7 +46,7 @@ class Source {
 public:
     uint64_t reads{},failures{},ground_frames{},climb_frames{},swim_frames{},other_frames{};
     explicit Source(wuwa_anchor::Reader reader=&wuwa_anchor::copy):reader_(reader){}
-    State read(const wuwa_anchor::Snapshot& anchor,uintptr_t base,uint64_t now){
+    State read(const wuwa_anchor::Snapshot& anchor,uintptr_t base,uint64_t now,bool mecha=false){
         State out;out.actor=anchor.pawn;out.tick=now;++reads;
         auto finish=[&](const char* reason){out.reason=reason;
             if(!out.valid)++failures;
@@ -71,8 +73,11 @@ public:
            !wuwa_anchor::field(reader_,out.component,0x188,again)||again!=packed)
             return finish("ACTION_COMPONENT_OR_MODE_CHANGED_DURING_READ");
         out.mode=static_cast<uint8_t>(packed&255);out.custom=static_cast<uint8_t>(packed>>8);
-        if(out.mode>7||(out.mode==6&&out.custom>15))return finish("ACTION_ENUM_OUT_OF_PROFILE");
+        if(out.mode>7||(out.mode==6&&out.custom>(mecha?17:15)))return finish("ACTION_ENUM_OUT_OF_PROFILE");
         using Kind=wuwa_action_anchor::Kind;out.valid=true;
+        if(out.mech_hover()||out.mech_flight()){
+            out.kind=Kind::other;++other_frames;return finish(out.mech_hover()?"MECHA_HOVER":"MECHA_JET_FLIGHT");
+        }
         if(out.mode==1||out.mode==2){out.kind=Kind::ground;++ground_frames;return finish("GROUND_MOVEMENT");}
         if(out.mode==4||(out.mode==6&&out.custom==1)){out.kind=Kind::swim;++swim_frames;return finish("SWIMMING_ENUM_MAPPING");}
         if(out.mode==6&&out.custom==0){out.kind=Kind::climb;++climb_frames;return finish("CLIMBING_CUSTOM_ENUM_MAPPING");}

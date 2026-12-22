@@ -2,9 +2,9 @@
 
 ## 哪些渠道已经验证？
 
-当前稳定基线 `v1.1-r84` 面向鸣潮 3.8，使用一份 Universal 包适配官服、B 服与国际服。已记录的最终稳定包实机确认来自官服；B 服与国际服待对应端实机确认。
+稳定版 `v1.2` 面向鸣潮 4.0。官服、B 服与国际服共用一个安装包。三端程序均已核对，游戏热更新后仍需重新验证兼容性。
 
-游戏更新后，兼容状态需要重新确认。仓库中的游戏版本表示已记录的适配范围。
+安装后按 F11，标题应显示 V1.2。日志中的 `1.0.3.85-4.0-universal-r16` 是该版本的内部构建号。
 
 ## 能与其他画面插件一起使用吗？
 
@@ -42,6 +42,6 @@
 
 ## 去哪里下载？
 
-下载 [WuWaCamera 1.1 通用安装包](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/download/v1.1-r84/WuWaCamera-1.1-Universal.zip)。三端共用一个包。[源代码与编译说明](../BUILD.md)单独提供。
+下载 [WuWaCamera 1.2 通用安装包](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/download/v1.2/WuWaCamera-1.2-Universal.zip)。三端共用一个包。[源代码与编译说明](../BUILD.md)单独提供。
 
 [返回首页](../README.md)

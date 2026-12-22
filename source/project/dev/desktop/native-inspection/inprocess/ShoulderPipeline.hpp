@@ -1,5 +1,6 @@
 #pragma once
 #include "GameWindowInput.hpp"
+#include "MechaCameraDirector.hpp"
 #include "NativeGameplayGuard.hpp"
 #include "NativeProjectionPolicy.hpp"
 #include "FirstPersonClearance.hpp"
@@ -119,6 +120,13 @@ class Pipeline {
     wuwa_transition::Blend transition;
     wuwa_combat::Source combat_source;
     wuwa_combat::Policy combat_policy;
+    wuwa_mecha::Director mecha_camera_;
+    uint64_t mecha_first_frames_{},mecha_shoulder_frames_{},mecha_motion_frames_{};
+    int mecha_seen_flags_{},mecha_last_move_{};
+    uint64_t mecha_stunt_frames_{},mecha_stunt_locks_{},mecha_drop_tick_{};
+    const char* mecha_drop_reason_="NONE";
+    uint64_t mecha_blend_frames_{},mecha_aerial_frames_{},mecha_aerial_failures_{};
+    float mecha_peak_eye_offset_{};
     wuwa_fp_dynamics::Controller fp_dynamics_;
     wuwa_fp_dynamics::Result fp_dyn_result_{};
     uint64_t last_air_dodge_tick_{};
@@ -449,6 +457,7 @@ public:
     wuwa_render_witness::Frame pending_render_identity_{};
     uint64_t actor_eye_tick_{};
     wuwa_native::Pose actor_eye_pose_{};
+    float actor_eye_fov_{};
 #ifdef WUWA_DEVELOPER
     wuwa_developer::Camera developer_camera_;
     wuwa_developer::Telemetry developer_pending_;
@@ -566,6 +575,11 @@ public:
 #endif
 #ifdef WUWA_SETTINGS_PANEL
                 panel=owner.input.panel_open();
+                if(mode==3&&(fallback||!written)&&owner.last_custom_tick&&owner.last_custom_pawn&&
+                   owner.topology_family_==78&&!panel&&owner.main_outcome_count_&&owner.main_outcomes_[(owner.main_outcome_count_-1)%owner.main_outcomes_.size()].written){
+                    owner.mecha_drop_tick_=GetTickCount64();
+                    owner.mecha_drop_reason_=fallback?"STOCK_FALLBACK":owner.reason;
+                }
 #endif
                 const auto count=owner.main_outcome_count_;
                 const auto size=owner.main_outcomes_.size();
@@ -604,7 +618,11 @@ public:
 #endif
         if (!wuwa_native::valid(original)) { ++blocked[1]; reason="INVALID_VIEW_HEADER"; fatal.store(true); return false; }
         auto anchor=wuwa_anchor::read(player,true);
-        auto guard=wuwa_gameplay::read(anchor,base,true,&wuwa_anchor::copy,observed_camera_profile);
+        uintptr_t preview_owner{};
+#ifdef WUWA_SETTINGS_PANEL
+        preview_owner=wuwa_panel_cursor::control.preview_owner();
+#endif
+        auto guard=wuwa_gameplay::read(anchor,base,true,&wuwa_anchor::copy,observed_camera_profile,preview_owner);
 #ifdef WUWA_SETTINGS_PANEL
         if(role==wuwa_projection::Role::begin_main)cursor_presence.observe(guard.allowed,guard.cursor_visible);
 #endif
@@ -639,6 +657,31 @@ public:
         const bool same_camera_owner=last_custom_tick&&last_custom_player==player&&last_custom_pawn==anchor.pawn&&
             last_custom_controller==anchor.controller&&last_custom_manager==guard.manager&&
             last_custom_generation==session.selection().generation&&same_anchor_owner(stable_anchor,anchor);
+#if defined(WUWA_SETTINGS_PANEL) && defined(WUWA_ANIMATED_HEAD_PROBE)
+        if(wuwa_client::update40()&&same_camera_owner&&session.selection().mode==3&&topology_family_==78&&
+           !guard.allowed&&!input.panel_open()&&last_custom_target==stable_guard.target&&
+           wuwa_gameplay::mecha_blend(guard,stable_guard,base,source_reader_)){
+            const auto signal=wuwa_action_signals::observer.read(anchor.pawn,anchor.controller,now);
+            if(signal.status==1&&(signal.dynamic_flags&wuwa_mecha::stunt)&&
+               wuwa_form_mesh::state.read(anchor,base,source_reader_).mecha){
+                // Retain the render lease only. Input dispatch continues to use the actual game guard.
+                guard=stable_guard;guard.camera_input_active=false;++mecha_blend_frames_;
+            }
+        }
+        // A stunt can lock controls while retaining the same gameplay camera. Only keep rendering.
+        if(same_camera_owner&&session.selection().mode==3&&guard.readable&&!guard.allowed&&!guard.pending&&
+           guard.target==last_custom_target&&!guard.cursor_visible&&!input.panel_open()&&
+           (guard.ignore_move||guard.ignore_look)&&topology_family_==78){
+            const auto signal=wuwa_action_signals::observer.read(anchor.pawn,anchor.controller,now);
+            if(signal.status==1&&(signal.dynamic_flags&wuwa_mecha::stunt)&&
+               wuwa_form_mesh::state.read(anchor,base,source_reader_).mecha){
+                const auto stunt=wuwa_gameplay::read(anchor,base,true,&wuwa_anchor::copy,observed_camera_profile,0,true);
+                if(stunt.allowed&&stunt.manager==guard.manager&&stunt.target==guard.target){
+                    guard=stunt;++mecha_stunt_locks_;
+                }
+            }
+        }
+#endif
         if (!guard.allowed || !anchor.actor_readable || !input.installed.load() || !input.enabled.load()) {
             returning_from_game_camera=input.installed&&input.enabled&&anchor.actor_readable&&same_camera_owner&&
                 (std::strcmp(guard.reason,"CAMERA_TRANSITION")==0||std::strcmp(guard.reason,"UNSUPPORTED_NATIVE_CAMERA_TARGET")==0);
@@ -768,7 +811,7 @@ public:
         if (!live_world_settled.load(std::memory_order_relaxed) && now>=stable_since && now-stable_since>=2500)
             live_world_settled.store(true,std::memory_order_release);
 #ifdef WUWA_SETTINGS_PANEL
-        const auto settings=wuwa_settings::store.active();
+        auto settings=wuwa_settings::store.active();
         if(!settings.enable_first_person){
             if(input.desired_mode.load()==3)input.desired_mode.store(0);
             if(session.selected_mode()==3){
@@ -802,6 +845,7 @@ public:
             return false;
         }
         const auto form_view=wuwa_form_mesh::state.read(anchor,base,source_reader_);
+        settings=wuwa_settings::store.select_form(form_view.mecha);
         const bool transformed=form_view.kind!=wuwa_form_mesh::Kind::normal;
         const int combat_mode=settings.combat_view_mode;
         const bool combat_enabled=!transformed&&combat_mode!=0;
@@ -892,12 +936,12 @@ public:
             mesh=wuwa_form_mesh::state.read(anchor,base,source_reader_).mesh;
             wuwa_bone_capture::RawPose raw,again;wuwa_eye::Transform transform;
             const bool valid=wuwa_anchor::object_pointer(mesh)&&
-                wuwa_anchor::field(source_reader_,mesh,wuwa_bone_names::asset_offset,asset)&&wuwa_anchor::object_pointer(asset)&&
+                wuwa_anchor::field(source_reader_,mesh,wuwa_bone_names::current_asset_offset(),asset)&&wuwa_anchor::object_pointer(asset)&&
                 wuwa_anchor::field(source_reader_,mesh,0,type)&&type==base+wuwa_client::rva(wuwa_bone_names::observed_mesh_vtable_rva)&&
                 wuwa_bone_capture::read_pose(mesh+0x1e0,raw,source_reader_)&&wuwa_animated_head::transform(raw,transform)&&
                 wuwa_bone_capture::read_pose(mesh+0x1e0,again,source_reader_)&&raw.bytes==again.bytes&&
                 (mesh_again=wuwa_form_mesh::state.read(anchor,base,source_reader_).mesh)==mesh&&
-                wuwa_anchor::field(source_reader_,mesh,wuwa_bone_names::asset_offset,asset_again)&&asset==asset_again;
+                wuwa_anchor::field(source_reader_,mesh,wuwa_bone_names::current_asset_offset(),asset_again)&&asset==asset_again;
             if(valid){
                 witness.tick=now;witness.generation=selected.generation;witness.mode=selected.mode;
                 witness.pawn=anchor.pawn;witness.mesh=mesh;witness.asset=asset;witness.root=anchor.pivot;
@@ -938,20 +982,24 @@ public:
            pending_render_identity_.generation==selected.generation &&
            (actor_main || (actor_eye_tick_ && now-actor_eye_tick_<100))){
             auto eye=original.pose;
-            if(wuwa_interaction_view::director.compose(eye,original.pose,anchor.pivot,anchor.pawn,now)==2){
+            float eye_fov=0.f;
+            if(wuwa_interaction_view::director.compose(eye,original.pose,anchor.pivot,anchor.pawn,now,&eye_fov)==2){
                 wuwa_native::ApplyContext ctx{site,pass,index,3,true,true,true,true,true,false,write_approved,
                     role==wuwa_projection::Role::supporting};
                 ctx.experimental_eye_candidate_approved=true;
                 auto result=original;
-                if(!actor_main)eye=actor_eye_pose_;
+                if(!actor_main){eye=actor_eye_pose_;eye_fov=actor_eye_fov_;}
+                if(std::abs(eye.rotation[2])>0.0001f||eye_fov>0.f)ctx.full_head_rotation_approved=true;
                 if(!wuwa_native::apply_solver_pose(result,eye,ctx)||!enabled.load()||
                    session.selection().generation!=selected.generation)return false;
-                if(!write(output,result.pose,0,false)){reason="OWN_VIEW_OUTPUT_WRITE_FAILED";fatal.store(true);return false;}
+                if(!write(output,result.pose,eye_fov,eye_fov>0.f)){reason="OWN_VIEW_OUTPUT_WRITE_FAILED";fatal.store(true);return false;}
                 if(actor_main){
                     cache.valid=false;
                     actor_eye_tick_=now;
                     actor_eye_pose_=eye;
+                    actor_eye_fov_=eye_fov;
                     auto actor_frame=pending_render_identity_;
+                    if(eye_fov>0.f)actor_frame.fov=eye_fov;
                     std::copy_n(eye.location,3,actor_frame.eye.begin());
                     std::copy_n(eye.rotation,3,actor_frame.rotation.begin());
                     wuwa_render_witness::bus.publish(actor_frame);
@@ -1100,7 +1148,7 @@ public:
             wuwa_eye::Vec full_rotation{};
 #endif
 #ifdef WUWA_WORLD_COLLISION
-            const auto movement=(selected.mode==3||selected.mode==4||selected.mode==5)?action_state_source.read(anchor,base,now):wuwa_action_state::State{};
+            const auto movement=(selected.mode==3||selected.mode==4||selected.mode==5)?action_state_source.read(anchor,base,now,form_view.mecha):wuwa_action_state::State{};
 #ifdef WUWA_SETTINGS_PANEL
             if(movement.valid)native_move=movement.mode;
 #endif
@@ -1115,6 +1163,25 @@ public:
             float shoulder_side_sign=settings.shoulder_right?1.0f:-1.0f;
             float shoulder_orbit_yaw_deg=0.0f;
             wuwa_shoulder_action::View action_camera;
+            wuwa_mecha::Effect mech_effect{};
+            if(form_view.mecha){
+                const auto fp=wuwa_action_signals::observer.read(anchor.pawn,anchor.controller,now);
+                const auto sh=wuwa_shoulder_action::control.mecha_input(anchor.pawn,anchor.controller,now);
+                const bool first=selected.mode==3&&fp.status==1;
+                const int move=first?fp.move:sh.move;
+                const int mech_move=move?move:movement.mech_flight()?40:movement.mech_hover()?39:0;
+                const wuwa_mecha::Motion motion{mech_move,first?fp.dynamic_flags:sh.dynamic_flags,
+                    first?fp.skill!=0:(sh.flags&5)!=0,wuwa_shoulder_action::force_native_camera(sh)};
+                const auto angles=wuwa_gravity_view::local_angles(original.pose,gravity);
+                mecha_first_frames_+=selected.mode==3;
+                mecha_shoulder_frames_+=selected.mode==4||selected.mode==5;
+                mecha_motion_frames_+=motion.move!=0;
+                mecha_stunt_frames_+=(motion.flags&wuwa_mecha::stunt)!=0;
+                mecha_seen_flags_|=motion.flags;
+                mecha_last_move_=motion.move;
+                mech_effect=mecha_camera_.update(anchor.pawn,selected.generation,now,anchor.pivot,gravity.up,angles[1],
+                    motion,settings.mecha_camera?settings.mecha_intensity:0);
+            }else mecha_camera_={};
             gravity_first_frames+=gravity.active&&selected.mode==3;gravity_shoulder_frames+=gravity.active&&(selected.mode==4||selected.mode==5);
             if(previous_gravity!=gravity.active){
                 head_source.reset_position_filter();sway.reset();swim_sway.reset();swim_eye.reset();
@@ -1147,8 +1214,18 @@ public:
                         active_profile.distance,active_profile.height,combat.valid&&combat.active,
                         wuwa_gravity_view::local_angles(free_look_active?input_pose:original.pose,gravity),shoulder_fov,aspect,settings.shoulder_right,settings.shoulder_center,static_cast<float>(settings.shoulder_lateral_cm),use_actor_bounds);
                     cache.native_shoulder=action_camera.native_owned;
+                    if(form_view.mecha&&!cache.native_shoulder){
+                        // Use the standard tracking and battle composition, with the player's close zoom as baseline.
+                        const float extra=std::clamp(action_camera.distance-active_profile.distance,-12.f,16.f);
+                        action_camera.distance=std::max(70.f,active_profile.distance+extra+mech_effect.retreat);
+                        action_camera.height+=mech_effect.lift;
+                        action_camera.fov+=mech_effect.fov;
+                        action_camera.roll=mech_effect.roll;
+                        action_camera.roll_limit=16.f;
+                        if(!action_camera.active){action_camera.pivot=anchor.pivot;action_camera.active=true;}
+                    }
 #if defined(WUWA_ANIMATED_HEAD_PROBE) && defined(WUWA_SELF_CLEARANCE)
-                    if(settings.shoulder_action_camera&&!cache.native_shoulder&&!action_camera.vehicle&&!form_view.suizhe&&
+                    if(settings.shoulder_action_camera&&!cache.native_shoulder&&!action_camera.vehicle&&!form_view.suizhe&&!form_view.mecha&&
                        pending_render_identity_.mesh&&(action_camera.active||!use_actor_bounds)){
                         const float fov=std::clamp(shoulder_fov+action_camera.fov*action_camera.weight,50.f,120.f);
                         const float tan_y=std::tan(fov*.00872664626f)/std::clamp(aspect,1.f,3.f);
@@ -1300,7 +1377,10 @@ public:
                         signals.position==0&&signals.move==1&&signals.state_stand==1&&signals.forward==0&&signals.right==0;
                 }
 #endif
-                if(!head_source.sample(anchor,base,now,reference,follow,input_pose.rotation[1],calibrate_head_view)) {
+                const bool aerial_mecha=form_view.mecha&&movement.valid&&movement.mode==5;
+                mecha_aerial_frames_+=aerial_mecha;
+                if(!head_source.sample(anchor,base,now,reference,follow,input_pose.rotation[1],calibrate_head_view,aerial_mecha)) {
+                    mecha_aerial_failures_+=aerial_mecha;
 #ifdef WUWA_SETTINGS_PANEL
                     wuwa_settings::observer_eye_stabilized=false;
                     body_follow.cancel();
@@ -1314,6 +1394,7 @@ public:
                     // A bad pose drops this frame only. Identity/focus guards own session suspension.
                     ++first_person_blocked;reason=head_source.reason;cache.valid=false;return false;
                 }
+                if(aerial_mecha)mecha_peak_eye_offset_=std::max(mecha_peak_eye_offset_,wuwa_collision::distance(reference,anchor.pivot));
                 auto character_view=head_source.character_view();
 #if defined(WUWA_SETTINGS_PANEL)&&defined(WUWA_WORLD_COLLISION)&&defined(WUWA_SELF_CLEARANCE)
                 // All first-person controls and animation angles below share the same
@@ -1586,11 +1667,18 @@ public:
 #endif
                 const auto dyn_signals=wuwa_action_signals::observer.read(anchor.pawn,anchor.controller,now);
                 const float fp_effective_fov=settings.fov?static_cast<float>(settings.fov):original.fov;
-                fp_dyn_result_=fp_dynamics_.update(!transformed&&!swim_head_guard&&!climbing&&!climb_anchor_active,
+                fp_dyn_result_=fp_dynamics_.update(!form_view.mecha&&!transformed&&!swim_head_guard&&!climbing&&!climb_anchor_active,
                     anchor.pawn,selected.generation,now,anchor.pivot,input_pose.rotation[0],input_pose.rotation[1],
                     dyn_signals,
                     !settings.full_head_rotation&&!custom_look,
                     head_source.model_eye_selected()&&!custom_look,fp_effective_fov,settings,gravity.rotation);
+                if(form_view.mecha){
+                    fp_dyn_result_={};
+                    fp_dyn_result_.fov_offset=mech_effect.fov;
+                    fp_dyn_result_.roll=mech_effect.roll;
+                    fp_dyn_result_.roll_limit=16.f;
+                    fp_dyn_result_.dip_z=mech_effect.lift;
+                }
 #ifdef WUWA_SIDE_FIXTURE
                 if(fixture_fp_dynamics)fp_dyn_result_=*fixture_fp_dynamics;
 #endif
@@ -1875,7 +1963,7 @@ public:
             // Check the same view that will reach the renderer after breathing, stride and traversal effects.
             const bool ordinary_view=selected.mode==3&&cache.first_person_custom&&!transformed&&!cache.full_head_rotation&&
                 !custom_look&&out_of_combat&&movement.valid&&form_view.kind==wuwa_form_mesh::Kind::normal;
-            const bool ground_pose=movement.kind==wuwa_action_anchor::Kind::ground&&!climb_anchor_active;
+            const bool ground_pose=(movement.kind==wuwa_action_anchor::Kind::ground||(form_view.mecha&&movement.mech_hover()))&&!climb_anchor_active;
             const bool body_view=ordinary_view&&ground_pose;
             const bool adaptive_view=ordinary_view&&settings.hide_head&&!settings.eye_custom_offset&&
                 head_source.model_eye_selected()&&head_source.framing_masked();
@@ -2079,7 +2167,13 @@ public:
                    (head_source.native_eye_active()||head_source.framing_masked())&&!swim_head_guard&&wuwa_eye::finite(head_source.raw_world()))
                     eye_collision_origin=head_source.raw_world();
 #endif
-                auto resolved=joint_solver.solve(nominal,visible_geometry,anchor.pivot,proposal,selected.generation,now,
+                // For a displaced cockpit anchor the sweep at the live masked eye. The joint solver
+                // still checks world contact, body clearance and the full path to the proposed position.
+                const bool displaced=form_view.mecha&&movement.valid&&movement.mode==5&&eye_collision_origin&&
+                    wuwa_collision::distance(*eye_collision_origin,anchor.pivot)>600.f&&
+                    wuwa_collision::distance(*eye_collision_origin,nominal.position)<24.f;
+                const auto& sweep_origin=displaced?*eye_collision_origin:anchor.pivot;
+                auto resolved=joint_solver.solve(nominal,visible_geometry,sweep_origin,proposal,selected.generation,now,
                     &wuwa_native_collision::Backend::query,&collision_backend,follow_frame.kind,swim_surface_floor,swim_surface_actor,swim_collision_origin,eye_collision_origin,
                     gravity.rotation);
                 auto joint_queries=resolved.queries;
@@ -2253,11 +2347,11 @@ public:
             }
             if(selected.mode==4||selected.mode==5){
                 const float fov=cache.stock_fallback||cache.native_shoulder||(transformed&&!settings.shoulder_action_camera)||combat_stock?original.fov:
-                    settings.shoulder_action_camera&&action_camera.active?
+                    (form_view.mecha||settings.shoulder_action_camera)&&action_camera.active?
                     std::clamp(shoulder_fov+action_camera.fov*action_camera.weight,50.0f,120.0f):shoulder_fov;
                 cache.fov_override=std::abs(fov-original.fov)>.001f?fov:0;
                 if(!cache.stock_fallback&&!cache.native_shoulder&&!transformed&&!combat_stock&&
-                   settings.shoulder_action_camera&&action_camera.active&&std::abs(action_camera.roll)>0.001f){
+                   (form_view.mecha||settings.shoulder_action_camera)&&action_camera.active&&std::abs(action_camera.roll)>0.001f){
                     // NativeViewpoint applies an 18.5-degree ceiling to authorized bank roll (supports up to 150% soaring intensity).
                     const float shoulder_roll_limit=std::min(action_camera.roll_limit,18.5f);
                     cache.solved.rotation[2]=std::remainder(cache.solved.rotation[2]+
@@ -2624,6 +2718,10 @@ public:
 #endif
                 scope.idle_performing=idle_performing;
                 scope.gliding=cache.gliding;
+                if(form_view.mecha){
+                    const auto signal=wuwa_action_signals::observer.read(anchor.pawn,anchor.controller,now);
+                    scope.mecha_stunt=(signal.dynamic_flags&wuwa_mecha::stunt)!=0;
+                }
 #ifdef WUWA_ACTION_IDLE
                 scope.torso_yaw_offset=action_idle_result_.torso_yaw_offset;
                 scope.torso_yaw_offset_valid=action_idle_result_.torso_yaw_valid;
@@ -2657,7 +2755,11 @@ public:
 #endif
 #ifdef WUWA_SETTINGS_PANEL
         if(role==wuwa_projection::Role::begin_main&&selected.mode==3&&cache.first_person_custom&&!cache.gravity_rotation&&!cache.transition_rotation&&
-           !cache.interaction_view&&!input.panel_open()&&body_follow_available()&&wuwa_settings::store.body_preference().enabled){
+           !form_view.mecha&&!cache.interaction_view&&!input.panel_open()&&body_follow_available()&&wuwa_settings::store.body_preference().enabled){
+#ifdef WUWA_BODY_MOVE_ARBITRATION
+            if(wuwa_client::update40()&&input.eligible&&input.foreground()&&guard.camera_input_active&&!cache.stock_fallback)
+                input.body_input.resume_game_axes();
+#endif
             body_follow.publish(player,anchor,base,now,selected.generation,original.pose.rotation[1],input.owner_thread.load());
             body_frame.accepted=true;
         }
@@ -2922,6 +3024,12 @@ public:
         file<<"\"action_anchor_version\":\"0.3.1-settings.3\",\"first_person_body_test\":\"CAMERA_SPHERE_AND_HEAD_NEAR_VIEW_ONLY\",\"first_person_pitch_translation\":false,\"action_climb_anchor_frames\":"<<action_anchor.climb_frames
             <<",\"action_swim_anchor_frames\":"<<action_anchor.swim_frames<<",\"action_anchor_recovery_frames\":"<<action_anchor.recovery_frames
             <<",\"automatic_swim_follow_frames\":"<<automatic_swim_follow_frames<<",\"stabilized_climb_frames\":"<<stabilized_climb_frames
+            <<",\"mecha\":{\"first\":"<<mecha_first_frames_<<",\"shoulder\":"<<mecha_shoulder_frames_
+            <<",\"motion\":"<<mecha_motion_frames_<<",\"last_move\":"<<mecha_last_move_<<",\"flags_seen\":"<<mecha_seen_flags_
+            <<",\"blend_frames\":"<<mecha_blend_frames_<<",\"aerial_frames\":"<<mecha_aerial_frames_
+            <<",\"aerial_failures\":"<<mecha_aerial_failures_<<",\"peak_eye_cm\":"<<mecha_peak_eye_offset_
+            <<",\"stunt_frames\":"<<mecha_stunt_frames_<<",\"stunt_control_locks\":"<<mecha_stunt_locks_
+            <<",\"last_drop_tick\":"<<mecha_drop_tick_<<",\"last_drop\":"<<capture::quoted(mecha_drop_reason_)<<"}"
             <<",\"gravity_first_person_frames\":"<<gravity_first_frames<<",\"gravity_shoulder_frames\":"<<gravity_shoulder_frames
             <<",\"climb_stock_fallbacks\":"<<climb_stock_fallbacks<<",\"swim_stock_fallbacks\":"<<swim_stock_fallbacks
             <<",\"swim_entries\":"<<swim_entries<<",\"swim_entry_samples\":"<<swim_entry_samples<<",\"swim_entry_fallbacks\":"<<swim_entry_fallbacks

@@ -51,8 +51,18 @@ namespace WuWaCamera {
                 results.Add(capability,result);return result;
             }
         }
+        internal static string InputSpaceField = "IsLocalInputInternal";
+        private static bool Cn40(Assembly[] assemblies) {
+            return assemblies[0].ManifestModule.ModuleVersionId==new Guid("a4fc1eb5-5d86-4304-a978-592380f79761") &&
+                   assemblies[1].ManifestModule.ModuleVersionId==new Guid("ef532d5e-8c92-42fd-a492-c686de48a4cd") &&
+                   assemblies[2].ManifestModule.ModuleVersionId==new Guid("7d6e83e8-f9f0-4e88-bd76-76fda764a8fb");
+        }
+        // CN 4.0 SetInputFacingFromInputDirect compares EInputDirectSpace.Relative (1).
+        // World and World3D must not be grouped with Relative. Legacy true also converts to 1.
+        internal static bool LocalInput(object value) { return Convert.ToInt32(value)==1; }
         private static string Verify(string capability,Assembly[] assemblies) {
-            using(Stream stream=typeof(CapabilityCompatibility).Assembly.GetManifestResourceStream("WuWaCamera.Capability."+capability+".txt")) {
+            bool cn40=Cn40(assemblies);
+            using(Stream stream=typeof(CapabilityCompatibility).Assembly.GetManifestResourceStream("WuWaCamera.Capability."+capability+(cn40?".40.txt":".txt"))) {
                 if(stream==null)return "CAPABILITY_MANIFEST_MISSING:"+capability;
                 using(StreamReader reader=new StreamReader(stream,Encoding.UTF8)) {
                     if(reader.ReadLine()!="WUWA_CAPABILITY_1")return "CAPABILITY_MANIFEST_FORMAT";
@@ -99,7 +109,9 @@ namespace WuWaCamera {
                         foreach(string warning in warnings)
                             if(bodyWarnings.Count<16&&!bodyWarnings.Contains(warning))bodyWarnings.Add(warning);
                     }
-                    return types>0?"PASS":"CAPABILITY_MANIFEST_EMPTY";
+                    if(types==0)return "CAPABILITY_MANIFEST_EMPTY";
+                    if(cn40)InputSpaceField="InputDirectSpaceInternal";
+                    return "PASS";
                 }
             }
         }

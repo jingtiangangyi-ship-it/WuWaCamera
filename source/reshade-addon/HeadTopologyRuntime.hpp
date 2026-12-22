@@ -41,6 +41,15 @@ struct Profile {
     std::span<const unsigned char> hidden_bitset;
     std::vector<Rewrite> rewrites;
     bool has_cap{};
+    uint32_t required_triangles{};
+    bool mask_complete(const std::vector<uint32_t>& prefix,const std::vector<std::pair<uint32_t,uint32_t>>& ranges)const{
+        uint32_t covered{};
+        for(const auto& [first,end]:ranges){
+            if(first>=required_triangles)break;
+            covered+=prefix[(std::min)(end,required_triangles)]-prefix[first];
+        }
+        return prefix[required_triangles]!=0&&covered==prefix[required_triangles];
+    }
     size_t original_size()const{return byte_size?byte_size:original.size();}
     bool is_compact()const{return original.empty()&&byte_size!=0;}
     std::vector<unsigned char> build_masked(std::span<const unsigned char> live_original)const{
@@ -113,6 +122,17 @@ public:
             p.byte_size=size;
             const auto label=take(name);p.label.assign(reinterpret_cast<const char*>(label.data()),name);
             const size_t tri_count=size/(3*p.width);
+            p.required_triangles=static_cast<uint32_t>(tri_count);
+            // Mone's trailing MI_Alpha is not always submitted in the main pass.
+            // Keep its replacement intact, but require only the preceding sections for camera readiness.
+            if(p.family==39&&p.kind==3){
+                constexpr struct {const char* label;uint32_t first,triangles;} alpha[]{
+                    {"R2T1MoneMd10011-lod0",252693,7028},{"R2T1MoneMd10011-lod1",96660,2702},
+                    {"R2T1MoneMd10011-lod2",32337,1204},{"R2T1MoneMd10011-lod3",20583,637},
+                    {"R2T1MoneMd10011-lod4",5595,132}};
+                for(const auto& section:alpha)
+                    if(p.label==section.label&&tri_count==section.first/3+section.triangles)p.required_triangles=section.first/3;
+            }
             p.hidden_prefix.reserve(tri_count+1);p.hidden_prefix.push_back(0);
             if(v1){
                 const auto a=take(size),b=take(size);p.original=a;p.masked=b;
@@ -746,10 +766,9 @@ public:
             std::erase_if(visible_ranges_,[&](const auto& item){return last_replay_<item.first.first||last_replay_-item.first.first>100;});
             if(visible_ranges_.size()>=256)visible_ranges_.erase(visible_ranges_.begin());
             auto& ranges=visible_ranges_[{witness.tick,profile_index}];
-            cover_range(ranges,static_cast<uint32_t>(start/3),static_cast<uint32_t>((start+count)/3));uint32_t covered{};
-            for(const auto& range:ranges)covered+=head_prefix[range.second]-head_prefix[range.first];
+            cover_range(ranges,static_cast<uint32_t>(start/3),static_cast<uint32_t>((start+count)/3));
             // Unchanged hair needs complete visible coverage, not a zero-count proof.
-            const bool complete=preserved_hair?ranges.size()==1&&ranges[0].first==0&&ranges[0].second==profile.original_size()/(3*profile.width):covered==head_prefix.back();
+            const bool complete=preserved_hair?ranges.size()==1&&ranges[0].first==0&&ranges[0].second==profile.original_size()/(3*profile.width):profile.mask_complete(head_prefix,ranges);
             if(complete){
                 if(profile.kind&1)coverage_.body=last_replay_;if(profile.kind&2)coverage_.hair=last_replay_;
             }
