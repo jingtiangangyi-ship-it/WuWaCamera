@@ -58,7 +58,7 @@ constexpr wchar_t legacy_arm_name[] = L"WuWaCamera.ini";
 #ifdef WUWA_DEVELOPER
 constexpr char version_text[] = "1.0.3.10-modular-hotplug-fix-developer";
 #else
-constexpr char version_text[] = "1.0.3.85-4.0-universal-r16";
+constexpr char version_text[] = "1.0.3.85-4.0-universal-r16-cachefix1";
 #endif
 #elif defined(WUWA_ACTION_POSE_TRACE)
 constexpr char version_text[] = "0.8.0-action-signals.2";

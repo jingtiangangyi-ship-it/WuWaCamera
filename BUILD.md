@@ -1,14 +1,15 @@
-# WuWaCamera 1.2 · Wuthering Waves 4.0
+# WuWaCamera 1.2.1 · Wuthering Waves 4.0
 
 [中文首页](README.md) · [English overview](README.en.md)
 
 | Distribution | Internal build | SHA-256 of WuWaCamera.addon64 |
 |---|---|---|
+| Universal 1.2.1 | `1.0.3.85-4.0-universal-r16-cachefix1` | `08dbeb44c11888ebbbabbecd379d5cd9229a0b331362df1299cccc9b4ddfaf25` |
 | Universal 1.2 · `v1.2` | `1.0.3.85-4.0-universal-r16` | `1fcebeb891ba6ecfa09813245694e46916280923258326b69799372cf68a3de9` |
 | GitHub 1.1 · tag `v1.1-r84` | `1.0.3.84-interaction-universal` | `e9e40b963ae2de468e3e60f3334e2173ab34fb6185e9b96c4fe894a770f9a4f4` |
 | Previous GameBanana 1.1 · historical only | `1.0.3.19-fp-sensory-v5-clean-universal` | `4d6c837b001f351f7b4e5748eb1fae02e45fc925c1c6cef4bed9b4d99cc89322` |
 
-发布包 `WuWaCamera-1.2-Universal.zip` 的 SHA-256 为 `f0d568a0ae6f6acc00b4f1c7e5b0b1908b557a87b42fad85dc277d53a7598e9a`。F11 标题显示 V1.2，运行日志沿用 R16 标识。表中哈希对应发布成品，公开重编会生成新的托管模块 ID 和文件哈希。
+安装包 `WuWaCamera-1.2.1-Universal.zip` 的 SHA-256 为 `1744b5744d6e857b308f2d8897097e3dcde7233df1b4ba2b2b72a1c44bae0de3`。重编会产生新的模块 ID 和文件哈希。缓存目录由组件的 SHA-256 前缀决定，加载时仍核对完整哈希。
 
 ## Build on Windows x64
 

@@ -1,4 +1,5 @@
 #pragma once
+#include "ManagedCache.hpp"
 #include "ManagedAssemblyContext.hpp"
 #include "FirstPersonSettings.hpp"
 #include "RenderIdentityWitness.hpp"
@@ -276,7 +277,7 @@ private:
     void prepare(void* game,bool verify_contract,const std::array<void*,3>& images) {
         if(!helper_image_){
             stage_="VERIFY_STANDALONE_HUD_HELPER";
-            const auto path=directory_/L"immersive-hud-v1.0.9"/L"WuWaCamera.ImmersiveHud.dll";
+            const auto path=directory_/wuwa_managed_cache::directory(L"immersive-hud-",helper_sha256)/L"WuWaCamera.ImmersiveHud.dll";
             std::ifstream file(path,std::ios::binary);capture::Hash hash;std::array<unsigned char,65536> bytes{};
             while(file){file.read(reinterpret_cast<char*>(bytes.data()),bytes.size());if(file.gcount()>0)hash.add(bytes.data(),static_cast<size_t>(file.gcount()));}
             if(!file.eof()||hash.finish()!=helper_sha256)throw std::runtime_error("Standalone HUD helper fingerprint changed");

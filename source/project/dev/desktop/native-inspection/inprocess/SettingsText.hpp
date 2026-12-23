@@ -20,7 +20,7 @@ enum class Id {
     fp_headbob,fp_headbob_off,fp_autofocus_help,diag_log_hint,fp_listener,fp_distortion,fp_distortion_help,panini_paused,panini_checking,body_adaptive,body_adaptive_help,count
 };
 inline constexpr std::array<std::array<const wchar_t*,3>,static_cast<size_t>(Id::count)> entries{{
-    {L"相机设置 · V1.2",L"Camera settings · V1.2",L"カメラ設定・V1.2"},
+    {L"相机设置 · V1.2.1",L"Camera settings · V1.2.1",L"カメラ設定・V1.2.1"},
     {L"关闭 ×",L"Close ×",L"閉じる ×"},
     {L"通用",L"General",L"一般"},
     {L"第一人称",L"First person",L"一人称"},
@@ -298,7 +298,7 @@ inline const wchar_t* get(Id id,int language){
     case Id::hud_open_map:return std::array{L"HUD 배치도 열기 (%d/9 숨김)",L"Открыть схему HUD (%d/9)",L"開啟介面隱藏示意圖（已選 %d/9）"}[index];
     case Id::hud_map_title:return std::array{L"사용자 지정 HUD 배치도 (클릭하여 전환)",L"Схема скрытия HUD (клик — переключить)",L"自訂介面隱藏示意圖（點擊模組切換）"}[index];
     case Id::hud_map_legend:return std::array{L"강조 = 숨김   점선 = 표시",L"Голубой = скрыть   Пунктир = показать",L"亮青 = 隱藏   虛線 = 顯示"}[index];
-    case Id::title: return std::array{L"카메라 설정 · V1.2",L"Камера · V1.2",L"相機設定 · V1.2"}[index];
+    case Id::title: return std::array{L"카메라 설정 · V1.2.1",L"Камера · V1.2.1",L"相機設定 · V1.2.1"}[index];
     case Id::game_default: return std::array{L"게임 기본값",L"Как в игре",L"跟隨遊戲"}[index];
     case Id::action_compensation: return std::array{L"동작 보정 (동작에 맞춰 시점 회전)",L"Компенсация (камера следует поворотам)",L"動作補償（隨動作輕微轉動鏡頭）"}[index];
     case Id::shake_overridden: return std::array{L"머리 흔들림: 눈 위치 안정화 중 (저장 %d%%)",L"Качание: %d%% (стабилизация глаз)",L"頭部晃動：眼位穩定接管（已儲存 %d%%）"}[index];

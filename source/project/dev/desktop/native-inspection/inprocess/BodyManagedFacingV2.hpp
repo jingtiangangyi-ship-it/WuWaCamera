@@ -1,4 +1,5 @@
 #pragma once
+#include "ManagedCache.hpp"
 #include "IdleShowcaseDirector.hpp"
 #include "BodyFacingBridge.hpp"
 #include "NativeViewGuard.hpp"
@@ -196,7 +197,7 @@ class Bridge {
         auto& error=view?view_error_:compatibility_error_;
         if(compatibility_guids_[0].empty())compatibility_guids_=assembly_guids_;
         else if(compatibility_guids_!=assembly_guids_){error="Assembly set changed during contract verification";return -1;}
-        const auto file=view?directory_/L"managed-view-v1.0.27"/L"WuWaCamera.ManagedViewGuard.dll":directory_/L"managed-facing-v1.0"/L"WuWaCamera.ManagedFacing.dll";
+        const auto file=view?directory_/wuwa_managed_cache::directory(L"managed-view-",view_helper_sha256)/L"WuWaCamera.ManagedViewGuard.dll":directory_/wuwa_managed_cache::directory(L"managed-facing-",helper_sha256)/L"WuWaCamera.ManagedFacing.dll";
         auto*& cached_image=view?view_helper_image_:facing_helper_image_;
         void* image=cached_image;
         if(!image){
@@ -438,7 +439,7 @@ class Bridge {
         view_stage_="VERIFY_VIEW_HELPER";
         void* image=view_helper_image_;
         if(!image){
-            const auto file=directory_/L"managed-view-v1.0.27"/L"WuWaCamera.ManagedViewGuard.dll";
+            const auto file=directory_/wuwa_managed_cache::directory(L"managed-view-",view_helper_sha256)/L"WuWaCamera.ManagedViewGuard.dll";
             if(!hash_matches(file,view_helper_sha256))throw std::runtime_error("View helper hash changed");
             const auto path=file.u8string();auto* assembly=mono<void*>("mono_domain_assembly_open",domain,reinterpret_cast<const char*>(path.c_str()));
             image=assembly?mono<void*>("mono_assembly_get_image",assembly):nullptr;
@@ -661,7 +662,7 @@ class Bridge {
         stage_="VERIFY_HELPER";
         void* image=facing_helper_image_;
         if(!image){
-            const auto helper_file=directory_/L"managed-facing-v1.0"/L"WuWaCamera.ManagedFacing.dll";
+            const auto helper_file=directory_/wuwa_managed_cache::directory(L"managed-facing-",helper_sha256)/L"WuWaCamera.ManagedFacing.dll";
             if(!hash_matches(helper_file,helper_sha256)){faulted_=true;return;}
             const auto helper_utf8=helper_file.u8string();
             stage_="LOAD_HELPER";auto* assembly=mono<void*>("mono_domain_assembly_open",domain,reinterpret_cast<const char*>(helper_utf8.c_str()));

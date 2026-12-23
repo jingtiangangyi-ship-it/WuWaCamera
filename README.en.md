@@ -6,11 +6,11 @@
 
 First person · Over the shoulder · Immersive UI
 
-[**Download WuWaCamera 1.2**](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/download/v1.2/WuWaCamera-1.2-Universal.zip) · [简体中文](README.md) · [Installation (中文)](docs/INSTALL.md) · [FAQ (中文)](docs/FAQ.md)
+[**Download WuWaCamera 1.2.1**](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/download/v1.2.1/WuWaCamera-1.2.1-Universal.zip) · [简体中文](README.md) · [Installation (中文)](docs/INSTALL.md) · [FAQ (中文)](docs/FAQ.md)
 
 </div>
 
-**New 1.2 source** · [Code](source) · [Build and version mapping](BUILD.md) · [GPL-3.0-only](LICENSE)
+**New 1.2.1 source** · [Code](source) · [Build and version mapping](BUILD.md) · [GPL-3.0-only](LICENSE)
 
 Built for Wuthering Waves 4.0. Switch between first-person and over-the-shoulder views in the mech. The mech keeps its own shoulder camera position.
 
@@ -47,7 +47,7 @@ WuWaCamera is a ReShade camera add-on for Wuthering Waves. Explore in first pers
 
 Requires **Windows x64**, **DirectX 12**, and **ReShade with full add-on support**.
 
-1. [Download the Universal package](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/download/v1.2/WuWaCamera-1.2-Universal.zip). CN, Bilibili and Global clients use the same ZIP.
+1. [Download the Universal package](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/download/v1.2.1/WuWaCamera-1.2.1-Universal.zip). CN, Bilibili and Global clients use the same ZIP.
 2. Close the game and place both package files in the game's `Client/Binaries/Win64` directory.
 3. Launch the game, check that ReShade has enabled WuWaCamera, and allow initialization to finish.
 4. Default shortcuts: `Z` to cycle views, `F11` for settings. Existing custom bindings are preserved.
@@ -56,8 +56,8 @@ See the [installation guide](docs/INSTALL.md) for upgrades and removal.
 
 ## Version status
 
-- Latest download: **V1.2 / `v1.2`**, targeting Wuthering Waves 4.0.
-- One Universal package supports CN, Bilibili and Global. The F11 panel shows V1.2.
+- Latest download: **V1.2.1 / `v1.2.1`**, targeting Wuthering Waves 4.0.
+- One Universal package supports CN, Bilibili and Global. The F11 panel shows V1.2.1.
 - Fixes first-person movement, head masking, shoulder height adjustments and clicks passing through the F11 panel.
 
 ## Feedback

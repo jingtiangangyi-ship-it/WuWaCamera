@@ -2,7 +2,7 @@
 
 > **风险提示：使用第三方 MOD 可能存在封号风险，请自行评估后使用。**
 
-[下载最新三端通用包](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/download/v1.2/WuWaCamera-1.2-Universal.zip)。官服、B 服和国际服使用同一 ZIP。
+[下载最新三端通用包](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/download/v1.2.1/WuWaCamera-1.2.1-Universal.zip)。官服、B 服和国际服使用同一 ZIP。
 
 ## 安装前提
 
@@ -32,7 +32,7 @@
 
 1. 正常退出游戏。
 2. 备份旧插件、配套 INI、`WuWaCamera.settings.ini` 和整个 `WuWaCameraData` 文件夹；如果存在 `WuWaCamera.developer.ini`，也一并保留。
-3. 把旧 `WuWaCameraData` 整体移到备份目录，让新版本自行生成。
+3. 可保留旧缓存，1.2.1 将按内容区分不同版本的组件。
 4. 从同一个新 ZIP 替换插件与配套 INI，保留自己的设置文件。
 5. 启动游戏并检查设置与功能。不要从其他电脑或客户端复制缓存。
 

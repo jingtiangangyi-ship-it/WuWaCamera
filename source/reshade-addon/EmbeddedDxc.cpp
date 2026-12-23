@@ -1,4 +1,5 @@
 #include "EmbeddedDxc.hpp"
+#include "../project/dev/desktop/native-inspection/inprocess/ManagedCache.hpp"
 #include <bcrypt.h>
 #include <dxc/dxcapi.h>
 #include <wrl/client.h>
@@ -77,7 +78,7 @@ void prune_stale_dirs(const std::filesystem::path& parent,const wchar_t* prefix,
 }
 }
 void prepare_managed(HMODULE self,const std::filesystem::path& addon_directory){
-    const auto publish=[&](int id,const wchar_t* relative,const char* expected_hash){
+    const auto publish=[&](int id,const std::wstring& relative,const char* expected_hash){
         const auto resource=FindResourceW(self,MAKEINTRESOURCEW(id),MAKEINTRESOURCEW(10));
         const auto loaded=resource?LoadResource(self,resource):nullptr;
         const auto size=resource?SizeofResource(self,resource):0;
@@ -98,15 +99,20 @@ void prepare_managed(HMODULE self,const std::filesystem::path& addon_directory){
         if(!MoveFileExW(temporary.c_str(),path.c_str(),MOVEFILE_WRITE_THROUGH)){DeleteFileW(temporary.c_str());if(!matches())throw std::runtime_error("Managed cache publication");}
         if(!matches())throw std::runtime_error("Managed cache verification");
     };
-    publish(120,L"managed-facing-v1.0/WuWaCamera.ManagedFacing.dll","6d43839013b858808a6315133045285d256b2816450654791ac043de9a43e9e0");
-    publish(121,L"managed-view-v1.0.27/WuWaCamera.ManagedViewGuard.dll","b257cab9afb25093811a9a3891e6f4eeefcac4bae6104c6450be713542b56dad");
-    publish(122,L"immersive-hud-v1.0.9/WuWaCamera.ImmersiveHud.dll","c971f23ae9ffd52f3cbf90e35df73f55a7b87a0c5ff903d2286e7f47a511cc3f");
-    publish(123,L"immersive-hud-v1.0.9/HudWheel.png","2da04a5427eb409e7539234f7bd13e2621778756288c073d113cedc6b982bb97");
-    publish(124,L"immersive-hud-v1.0.9/HudDpad.png","4beceacd1d95985900b1cc6e9d397175107b6367651c9cfe3801eaa909451230");
+    const auto helper=[&](int id,const wchar_t* prefix,const wchar_t* filename,const char* digest){
+        const auto folder=wuwa_managed_cache::directory(prefix,digest);
+        publish(id,folder+L"/"+filename,digest);
+        return folder;
+    };
+    const auto facing=helper(120,L"managed-facing-",L"WuWaCamera.ManagedFacing.dll","6d43839013b858808a6315133045285d256b2816450654791ac043de9a43e9e0");
+    const auto view=helper(121,L"managed-view-",L"WuWaCamera.ManagedViewGuard.dll","b257cab9afb25093811a9a3891e6f4eeefcac4bae6104c6450be713542b56dad");
+    const auto hud=helper(122,L"immersive-hud-",L"WuWaCamera.ImmersiveHud.dll","c971f23ae9ffd52f3cbf90e35df73f55a7b87a0c5ff903d2286e7f47a511cc3f");
+    publish(123,hud+L"/HudWheel.png","2da04a5427eb409e7539234f7bd13e2621778756288c073d113cedc6b982bb97");
+    publish(124,hud+L"/HudDpad.png","4beceacd1d95985900b1cc6e9d397175107b6367651c9cfe3801eaa909451230");
     const auto data_root=addon_directory/L"WuWaCameraData";
-    prune_stale_dirs(data_root,L"managed-facing-",L"managed-facing-v1.0");
-    prune_stale_dirs(data_root,L"managed-view-",L"managed-view-v1.0.27");
-    prune_stale_dirs(data_root,L"immersive-hud-",L"immersive-hud-v1.0.9");
+    prune_stale_dirs(data_root,L"managed-facing-",facing.c_str());
+    prune_stale_dirs(data_root,L"managed-view-",view.c_str());
+    prune_stale_dirs(data_root,L"immersive-hud-",hud.c_str());
     // Clean up obsolete standalone diagnostic scripts from previous installations.
     prune_stale_dirs(data_root,L"diagnostics-",L"");
     {

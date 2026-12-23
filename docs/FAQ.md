@@ -2,9 +2,9 @@
 
 ## 哪些渠道已经验证？
 
-稳定版 `v1.2` 面向鸣潮 4.0。官服、B 服与国际服共用一个安装包。三端程序均已核对，游戏热更新后仍需重新验证兼容性。
+稳定版 `v1.2.1` 面向鸣潮 4.0。官服、B 服与国际服共用一个安装包。三端程序均已核对，游戏热更新后仍需重新验证兼容性。
 
-安装后按 F11，标题应显示 V1.2。日志中的 `1.0.3.85-4.0-universal-r16` 是该版本的内部构建号。
+安装后按 F11，标题应显示 V1.2.1。日志中的 `1.0.3.85-4.0-universal-r16-cachefix1` 是该版本的内部构建号。
 
 ## 能与其他画面插件一起使用吗？
 
@@ -25,23 +25,15 @@
 - 确认插件放进了实际启动的客户端目录。
 - 确认 ReShade 已加载并启用 WuWaCamera。
 - 确认插件和配套 INI 来自同一 ZIP。
-- 升级时按安装说明移走整份旧缓存，并保留个人设置。
+- 如果日志报 `Existing managed cache changed`，退出游戏后把 `WuWaCameraData` 改名备份，保留 `WuWaCamera.settings.ini`，然后重启。
 - 如仍无效，提供同次运行的诊断材料。
 
 ## 如何提供诊断材料
 
-普通版默认关闭详细诊断。需要复现问题时：
-
-1. 正常退出游戏，备份 `WuWaCameraReShade.ini`。
-2. 将其中的 `DetailedDiagnostics=0` 改为 `1`。动作或镜头异常可同时将 `ActionPoseTrace=0` 改为 `1`。
-3. 正常启动游戏，复现问题后正常退出。
-4. 双击游戏 `Win64` 目录下的 `Export-WuWaCameraDiagnostics.cmd`，收集生成的 `WuWaCamera-Diagnostics.zip`。
-5. 排查结束后，把此次开启的诊断选项恢复原值。
-
-提交前检查截图与附件，删除账号信息和不希望公开的本机路径。如果没有生成导出工具，请说明这一情况，并提供现有的 `WuWaCamera.log` 和 `WuWaCamera-addon-status.json`。
+进入可操作场景后，等待插件初始化并尝试 F11 和 Z。退出游戏，提供同次运行的 `WuWaCamera.log`。若没有这个文件，请提供 `ReShade.log` 中包含 WuWaCamera 的行。提交前移除个人路径与账号信息。
 
 ## 去哪里下载？
 
-下载 [WuWaCamera 1.2 通用安装包](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/download/v1.2/WuWaCamera-1.2-Universal.zip)。三端共用一个包。[源代码与编译说明](../BUILD.md)单独提供。
+下载 [WuWaCamera 1.2.1 通用安装包](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/download/v1.2.1/WuWaCamera-1.2.1-Universal.zip)。三端共用一个包。[源代码与编译说明](../BUILD.md)单独提供。
 
 [返回首页](../README.md)
