@@ -11,7 +11,7 @@ struct State {
     uintptr_t actor{},component{},type{},updated{},getter{},predicate{};
     uint64_t tick{};
     uint8_t mode{},custom{};
-    bool valid{};
+    bool valid{},custom_verified{};
     bool mech_hover()const{return valid&&mode==6&&custom==16;}
     bool mech_flight()const{return valid&&mode==6&&custom==17;}
     wuwa_action_anchor::Kind kind{wuwa_action_anchor::Kind::unknown};
@@ -26,22 +26,34 @@ inline constexpr std::array<unsigned char,25> derived_swimming_bytes{
 class Source {
     wuwa_anchor::Reader reader_;
     uintptr_t verified_base_{};
+    bool standard_verified_{},derived_verified_{},custom_verified_{};
     std::array<State,32> changes_{};
     uint64_t changes_count_{};
     State last_{};
-    bool profile(uintptr_t base){
-        if(base==verified_base_)return true;
-        std::array<unsigned char,8> getter{};std::array<unsigned char,11> swimming{};
-        std::array<unsigned char,25> derived{};uintptr_t predicate{};
-        std::array<uint64_t,4> custom_enum{};
+    bool profile(uintptr_t base,bool derived){
         using wuwa_client::rva;
-        if(!reader_(base+rva(0x4eda400),getter.data(),getter.size())||getter!=getter_bytes||
-           !reader_(base+rva(0x529f0c0),swimming.data(),swimming.size())||swimming!=swimming_bytes||
-           !reader_(base+rva(derived_swimming_rva),derived.data(),derived.size())||derived!=derived_swimming_bytes||
-           !wuwa_anchor::field(reader_,base+rva(observed_movement_type_rva),0x5b8,predicate)||predicate!=base+rva(derived_swimming_rva)||
-           !reader_(base+rva(0x76933b0),custom_enum.data(),sizeof(custom_enum))||
-           custom_enum!=std::array<uint64_t,4>{base+rva(0x76934b0),0,base+rva(0x76934d0),1})return false;
-        verified_base_=base;return true;
+        if(base!=verified_base_){
+            standard_verified_=derived_verified_=custom_verified_=false;
+            std::array<unsigned char,8> getter{};
+            if(!reader_(base+rva(0x4eda400),getter.data(),getter.size())||getter!=getter_bytes)return false;
+            verified_base_=base;
+        }
+        // Check the actual dispatch target. An unused override cannot veto the active one.
+        if(derived&&!derived_verified_){
+            std::array<unsigned char,25> bytes{};
+            if(!reader_(base+rva(derived_swimming_rva),bytes.data(),bytes.size())||bytes!=derived_swimming_bytes)return false;
+            derived_verified_=true;
+        }else if(!derived&&!standard_verified_){
+            std::array<unsigned char,11> bytes{};
+            if(!reader_(base+rva(0x529f0c0),bytes.data(),bytes.size())||bytes!=swimming_bytes)return false;
+            standard_verified_=true;
+        }
+        if(!custom_verified_){
+            std::array<uint64_t,4> values{};
+            custom_verified_=reader_(base+rva(0x76933b0),values.data(),sizeof(values))&&
+                values==std::array<uint64_t,4>{base+rva(0x76934b0),0,base+rva(0x76934d0),1};
+        }
+        return true;
     }
 public:
     uint64_t reads{},failures{},ground_frames{},climb_frames{},swim_frames{},other_frames{};
@@ -65,7 +77,8 @@ public:
            (out.predicate!=base+rva(0x529f0c0)&&
             !(out.type==base+rva(observed_movement_type_rva)&&out.predicate==base+rva(derived_swimming_rva))))
             return finish("ACTION_ACCESSOR_OR_MOVEMENT_TYPE_UNVERIFIED");
-        if(!profile(base))return finish("ACTION_CODE_OR_ENUM_PROFILE_UNVERIFIED");
+        if(!profile(base,out.predicate==base+rva(derived_swimming_rva)))return finish("ACTION_MOVEMENT_CODE_UNVERIFIED");
+        out.custom_verified=custom_verified_;
         if(!wuwa_anchor::field(reader_,out.component,0xc0,out.updated)||out.updated!=anchor.root||
            !wuwa_anchor::field(reader_,out.component,0x188,packed)||
            !wuwa_anchor::field(reader_,anchor.pawn,0x318,final_component)||final_component!=out.component||
@@ -73,8 +86,13 @@ public:
            !wuwa_anchor::field(reader_,out.component,0x188,again)||again!=packed)
             return finish("ACTION_COMPONENT_OR_MODE_CHANGED_DURING_READ");
         out.mode=static_cast<uint8_t>(packed&255);out.custom=static_cast<uint8_t>(packed>>8);
-        if(out.mode>7||(out.mode==6&&out.custom>(mecha?17:15)))return finish("ACTION_ENUM_OUT_OF_PROFILE");
+        if(out.mode==6&&!out.custom_verified)return finish("ACTION_CUSTOM_ENUM_UNVERIFIED");
+        // CharacterDivingComponent.IsDivingMode uses MOVE_Custom + 18.
+        // Do not broaden the range for unrelated custom movement or mecha.
+        const bool diving=out.mode==6&&out.custom==18&&!mecha;
+        if(!diving&&(out.mode>7||(out.mode==6&&out.custom>(mecha?17:15))))return finish("ACTION_ENUM_OUT_OF_PROFILE");
         using Kind=wuwa_action_anchor::Kind;out.valid=true;
+        if(diving){out.kind=Kind::dive;return finish("DIVING_CUSTOM_18");}
         if(out.mech_hover()||out.mech_flight()){
             out.kind=Kind::other;++other_frames;return finish(out.mech_hover()?"MECHA_HOVER":"MECHA_JET_FLIGHT");
         }
@@ -87,7 +105,8 @@ public:
         file<<"\"action_state_reads\":"<<reads<<",\"action_state_failures\":"<<failures
             <<",\"action_ground_frames\":"<<ground_frames<<",\"action_climb_frames\":"<<climb_frames
             <<",\"action_swim_frames\":"<<swim_frames<<",\"action_other_frames\":"<<other_frames
-            <<",\"action_profile_verified\":"<<(verified_base_?"true":"false")
+            <<",\"action_profile_verified\":"<<((standard_verified_||derived_verified_)?"true":"false")
+            <<",\"action_custom_verified\":"<<(custom_verified_?"true":"false")
             <<",\"action_visual_state_verified\":false,\"action_state_change_count\":"<<changes_count_<<",\"action_state_changes\":[";
         const auto count=std::min<uint64_t>(changes_count_,changes_.size());
         for(uint64_t i=0;i<count;++i){if(i)file<<',';const auto& s=changes_[(changes_count_-count+i)%changes_.size()];

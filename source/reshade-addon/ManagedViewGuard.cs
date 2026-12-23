@@ -24,6 +24,12 @@ namespace WuWaCamera {
         private static object panelOwner;
         private static IntPtr panelPawn;
         private static float panelPitch, panelYaw;
+        private static bool PanelOwnsLook(object owner, IntPtr pawn, object input) {
+            // F11 owns mouse look even in water and during relative movement.
+            // Player steering restrictions belong only to StablePlayerView.
+            return pawn!=IntPtr.Zero && owner!=null && ReferenceEquals(panelOwner,owner) &&
+                   input!=null && Read(input,"StateComp")!=null;
+        }
         private static void HoldPanelAngles(IntPtr pawn, object currentArm, object desiredArm) {
             if (panelPawn != pawn) {
                 panelPitch = (float)pitch.GetValue(currentArm);
@@ -1376,7 +1382,8 @@ namespace WuWaCamera {
                         object a = arm.GetValue(currentCamera), b = arm.GetValue(desiredCamera);
                         if (a != null && b != null) {
                             IntPtr pawnId = (IntPtr)pawnPointer.GetValue(pawn), ownerId = (IntPtr)controllerPointer.GetValue(owner);
-                            if (pawnId != IntPtr.Zero && ReferenceEquals(panelOwner,owner) && StablePlayerView(cameraInput.GetValue(camera)))
+                            bool panelLocked=PanelOwnsLook(owner,pawnId,cameraInput.GetValue(camera));
+                            if (panelLocked)
                                 HoldPanelAngles(pawnId,a,b);
                             else panelPawn = IntPtr.Zero;
                             float p = (float)pitch.GetValue(b), y = (float)yaw.GetValue(b), r = (float)roll.GetValue(b);
@@ -1436,6 +1443,8 @@ namespace WuWaCamera {
                                 TickCinema(camera,pawnId,ownerId);
                             } else { ReleaseAnimationRate(); ResetHeldView(); observe(0); }
                             if(result!=2&&result!=3&&ReferenceEquals(camera,dofOwner))ReleaseCinema();
+                            // Shoulder and POV can both update the arm after the initial sample.
+                            if(panelLocked && panelPawn==pawnId && !dofCinema)HoldPanelAngles(pawnId,a,b);
                         } else { inputChords=null; ReleaseAnimationRate(); ReleaseSensoryFor(camera); }
                     } else { ReleaseAnimationRate(); ReleaseSensoryFor(camera); }
                 } catch { ReleaseSensoryFor(camera); inputChords=null; faulted = true; try { EndReverseSprint(); } catch { observe(34); } try { ReleaseAnimationRate(); observe(-1); } catch { } }

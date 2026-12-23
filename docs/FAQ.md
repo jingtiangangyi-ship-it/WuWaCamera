@@ -2,9 +2,9 @@
 
 ## 哪些渠道已经验证？
 
-稳定版 `v1.2.1` 面向鸣潮 4.0。官服、B 服与国际服共用一个安装包。三端程序均已核对，游戏热更新后仍需重新验证兼容性。
+稳定版 `v1.3` 面向鸣潮 4.0。官服、B 服与国际服共用一个安装包。三端程序均已核对，游戏热更新后仍需重新验证兼容性。
 
-安装后按 F11，标题应显示 V1.2.1。日志中的 `1.0.3.85-4.0-universal-r16-cachefix1` 是该版本的内部构建号。
+安装后按 F11，标题应显示 V1.3。日志中的 `1.3-4.0-universal` 是该版本的内部构建号。
 
 ## 能与其他画面插件一起使用吗？
 
@@ -34,6 +34,10 @@
 
 ## 去哪里下载？
 
-下载 [WuWaCamera 1.2.1 通用安装包](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/download/v1.2.1/WuWaCamera-1.2.1-Universal.zip)。三端共用一个包。[源代码与编译说明](../BUILD.md)单独提供。
+下载 [WuWaCamera 1.3 通用安装包](https://github.com/jingtiangangyi-ship-it/WuWaCamera/releases/download/v1.3/WuWaCamera-1.3-Universal.zip)。三端共用一个包。[源代码与编译说明](../BUILD.md)单独提供。
 
 [返回首页](../README.md)
+
+## 为什么诊断显示待验证？
+
+进入第一人称，转动视角后立即查看诊断。跟转与视角辅助查看近 5 秒的写入记录，静止或未触发时可能显示等待。切换角色后，遮罩需要重新收到当前模型的绘制确认。若持续受阻，请附上对应提示、客户端渠道和本次 WuWaCamera.log。

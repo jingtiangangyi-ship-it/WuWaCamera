@@ -146,6 +146,7 @@ class Policy {
         return previous+std::clamp(target-previous,-step,step);
     }
 public:
+    uint64_t swim_samples{},swim_both{},dive_samples{},dive_both{};
     uint64_t hair_frames{},arm_frames{},arm_samples{},both_arms_in_frame{},fixed_climb_frames{},fixed_glide_frames{};
     float peak_push{},peak_pull{},peak_lower{};
     void reset(){hair_push_=arm_pull_=arm_lower_=ground_weight_=fixed_weight_=0;tick_=0;fixed_eye_.reset();}
@@ -175,7 +176,7 @@ public:
     }
     // Sample the submitted view after world clearance, excluding transitions.
     // This measures projected bones, not sleeve pixels or occlusion.
-    void observe(const View& view,const Geometry& geometry){
+    void observe(const View& view,const Geometry& geometry,bool water=false,bool diving=false){
         const auto axes=basis(view);
         const float width=std::tan(view.fov*0.00872664626f);
         unsigned arms=0,inside=0;
@@ -185,7 +186,10 @@ public:
             ++arms;
             inside+=arm_gap(part,view,axes,width,0).retreat<0;
         }
-        if(arms==2){++arm_samples;both_arms_in_frame+=inside==2;}
+        if(arms!=2)return;
+        if(diving){++dive_samples;dive_both+=inside==2;}
+        else if(water){++swim_samples;swim_both+=inside==2;}
+        else{++arm_samples;both_arms_in_frame+=inside==2;}
     }
     Vec apply(const View& view,const Geometry& geometry,uint64_t now,float idle_forward,
               bool visible_hair,float motion,const Vec& forward,float down_look=0){

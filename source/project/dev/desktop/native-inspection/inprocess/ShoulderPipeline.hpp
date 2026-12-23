@@ -49,6 +49,7 @@
 #include "NativeCameraCollision.hpp"
 #include "FirstPersonJointClearance.hpp"
 #include "NativeActionState.hpp"
+#include "WaterView.hpp"
 #include "NativeSprintState.hpp"
 #include "FollowTrace.hpp"
 #include "ShoulderCollisionTrace.hpp"
@@ -65,7 +66,8 @@
 namespace wuwa_side {
 struct Cache {
     bool native_shoulder{};
-    bool shoulder_swimming{};
+    bool shoulder_swimming{},diving{},water_framed{};
+    float dive_pitch{};
     bool shoulder_dynamic{},shoulder_battle{},shoulder_vehicle{};
     float shoulder_requested_distance{},shoulder_requested_fov{};
     std::array<float,3> shoulder_pivot{},shoulder_candidate{};
@@ -177,6 +179,7 @@ class Pipeline {
     wuwa_collision::Solver collision_solver;
     wuwa_joint::Solver joint_solver;
     wuwa_action_state::Source action_state_source;
+    wuwa_water_view::Framing water_framing_;
     wuwa_native_sprint::Source sprint_source;
     wuwa_follow_trace::Trace follow_trace;
     wuwa_idle_trace::Trace idle_trace_;
@@ -575,6 +578,16 @@ public:
 #endif
 #ifdef WUWA_SETTINGS_PANEL
                 panel=owner.input.panel_open();
+#ifdef WUWA_ANIMATED_HEAD_PROBE
+                const auto now=GetTickCount64();
+                const bool transition=written&&owner.cache.transition_rotation;
+                const bool stock_view=fallback&&!(mode!=3&&owner.cache.native_shoulder);
+                const bool mask_requested=mode==3&&written&&!stock_view&&!transition&&owner.cache.first_person_custom&&
+                    wuwa_settings::store.get().hide_head;
+                wuwa_settings::diagnostics.frame(now,mode,written,stock_view,transition,owner.reason,
+                    mask_requested,mask_requested&&owner.head_source.current_mask_active(now),
+                    owner.head_source.mesh_identity(),owner.head_source.asset_identity());
+#endif
                 if(mode==3&&(fallback||!written)&&owner.last_custom_tick&&owner.last_custom_pawn&&
                    owner.topology_family_==78&&!panel&&owner.main_outcome_count_&&owner.main_outcomes_[(owner.main_outcome_count_-1)%owner.main_outcomes_.size()].written){
                     owner.mecha_drop_tick_=GetTickCount64();
@@ -1138,6 +1151,7 @@ public:
             auto solver_anchor=anchor;
 #ifdef WUWA_WORLD_COLLISION
             std::optional<wuwa_collision::Vec> shoulder_origin;
+            wuwa_water_view::Pose water_pose{};
 #endif
             bool swim_head_guard=false;
             std::optional<float> swim_surface_floor;
@@ -1151,8 +1165,18 @@ public:
             const auto movement=(selected.mode==3||selected.mode==4||selected.mode==5)?action_state_source.read(anchor,base,now,form_view.mecha):wuwa_action_state::State{};
 #ifdef WUWA_SETTINGS_PANEL
             if(movement.valid)native_move=movement.mode;
+            if(selected.mode>=3&&selected.mode<=5){
+                const bool pending=!movement.valid&&(std::strcmp(movement.reason,"ACTION_MOVEMENT_COMPONENT_UNAVAILABLE")==0||
+                    std::strcmp(movement.reason,"ACTION_COMPONENT_OR_MODE_CHANGED_DURING_READ")==0);
+                const int status=pending?1:movement.valid&&movement.custom_verified?2:0;
+                wuwa_settings::diagnostics.set_action(status,movement.valid&&!movement.custom_verified?
+                    "CUSTOM_ENUM_UNVERIFIED":movement.reason,settings.action_compensation,settings.attack_compensation,settings.shoulder_action_camera);
+            }
 #endif
-            swim_head_guard=movement.kind==wuwa_action_anchor::Kind::swim;
+            cache.diving=movement.kind==wuwa_action_anchor::Kind::dive;
+            cache.dive_pitch=0;cache.water_framed=false;
+            swim_head_guard=movement.kind==wuwa_action_anchor::Kind::swim||(selected.mode==3&&cache.diving);
+            if(!swim_head_guard||selected.mode!=3)water_framing_.reset();
             climbing=movement.kind==wuwa_action_anchor::Kind::climb;
             wuwa_follow_trace::Entry follow_frame;
             follow_frame.tick=now;follow_frame.actor=anchor.pawn;follow_frame.root=anchor.pivot;follow_frame.generation=selected.generation;
@@ -1611,7 +1635,17 @@ public:
                     reference=swim_eye.apply(reference,anchor.pivot,head_source.mesh_rotation(),
                         {body.actor,body.mesh,body.asset,selected.generation},now,settings.follow_stability);
                     float water_start{};
-                    if(!gravity.active)swim_surface_floor=wuwa_swim_surface::state.floor(anchor.pawn,anchor.controller,body.mesh,body.asset,
+                    if(trace_chests==1&&trace_shoulders==2&&body.valid&&!gravity.active){
+                        const auto framing=water_framing_.sample(body.mesh,selected.generation,now,cache.diving,
+                            follow_frame.raw_chest,follow_frame.raw_neck,follow_frame.shoulders[0],follow_frame.shoulders[1]);
+                        cache.dive_pitch=framing.pitch;
+                        if(settings.hide_head&&head_source.model_eye_selected()&&head_source.framing_masked()&&
+                           !custom_look&&follow_frame.actor_heading_valid){
+                            water_pose=framing;
+                            cache.water_framed=true;
+                        }
+                    }else water_framing_.reset();
+                    if(!cache.diving&&!gravity.active)swim_surface_floor=wuwa_swim_surface::state.floor(anchor.pawn,anchor.controller,body.mesh,body.asset,
                         selected.generation,GetTickCount64(),anchor.pivot[2],&swim_surface_actor,&water_start);
                     if(swim_surface_floor&&std::isfinite(water_start))swim_collision_origin=wuwa_eye::Vec{anchor.pivot[0],anchor.pivot[1],water_start};
                     if(swim_surface_floor)reference[2]=std::max(reference[2],*swim_surface_floor);
@@ -1658,6 +1692,8 @@ public:
                     solver_anchor.eye_candidate=wuwa_body_look::clamp_live_eye_lag(
                         solver_anchor.eye_candidate,head_source.raw_world(),flat_fwd,gravity.up,
                         tight_action?0.0f:0.5f,tight_action?1.0f:3.0f,tight_action?3.5f:5.0f);
+                    // Bound tracking lag before applying the intentional water offset.
+                    if(cache.water_framed)water_pose.place(solver_anchor.eye_candidate,follow_frame.actor_yaw);
                     if(swim_head_guard&&swim_surface_floor)
                         solver_anchor.eye_candidate[2]=std::max(solver_anchor.eye_candidate[2],*swim_surface_floor);
                 }
@@ -1815,6 +1851,10 @@ public:
                 auto placement=head_source.model_eye_selected()
                     ?wuwa_body_look::place_model_eye(input_pose.rotation[0],fp_eye_preset,fp_place_fov,fp_place_aspect,fp_run_pull,fp_high_weight,swim_head_guard,fp_eye_custom,fp_eye_custom_fwd,fp_eye_custom_vert,fp_idle_hair_fwd,fp_motion_drop)
                     :wuwa_body_look::place(input_pose.rotation[0]);
+#ifdef WUWA_WORLD_COLLISION
+                if(placement&&cache.water_framed&&cache.diving)
+                    placement->forward=water_pose.forward(placement->forward,fp_eye_custom,fp_eye_custom_fwd);
+#endif
                 if(placement&&transformed&&form_view.kind==wuwa_form_mesh::Kind::fox)placement->forward=1.5f;
 #else
                 const auto placement=wuwa_first_person::place(input_pose.rotation[0]);
@@ -1992,8 +2032,7 @@ public:
                 const auto world=wuwa_gravity_view::world_angles(angles,gravity);
                 std::copy(world.begin(),world.end(),cache.solved.rotation);
             }
-            wuwa_settings::diagnostics.set_base(true,true,head_source.model_eye_selected(),"NATIVE_CAMERA_READY");
-            wuwa_settings::diagnostics.set_action(true,settings.action_compensation,settings.attack_compensation,settings.shoulder_action_camera);
+
 #endif
 #if defined(WUWA_SETTINGS_PANEL)&&defined(WUWA_SELF_CLEARANCE)&&defined(WUWA_WORLD_COLLISION)&&defined(WUWA_ANIMATED_HEAD_PROBE)
             if(selected.mode==3&&!cache.full_head_rotation&&observer_eye.active()&&form_view.kind==wuwa_form_mesh::Kind::normal){
@@ -2685,13 +2724,13 @@ public:
                     air_stats_.peak_gap=gap;air_stats_.peak_move=air_move;air_stats_.peak_tick=now;
                 }
             }
-            if(arm_framing_weight>0.05f&&witness.first_person_output&&!cache.transition_rotation&&
+            if((arm_framing_weight>0.05f||cache.water_framed)&&witness.first_person_output&&!cache.transition_rotation&&
                head_source.framing_masked()&&head_source.geometry().valid){
                 wuwa_self::View rendered;
                 rendered.position=witness.eye;rendered.fov=witness.fov;rendered.aspect=first_person_aspect();
                 rendered.pitch=witness.rotation[0];rendered.yaw=witness.rotation[1];rendered.roll=witness.rotation[2];
                 rendered.full_rotation=true;
-                view_framing_.observe(rendered,head_source.geometry());
+                view_framing_.observe(rendered,head_source.geometry(),cache.water_framed,cache.diving);
             }
 #endif
 #ifdef WUWA_DEVELOPER
@@ -2718,6 +2757,7 @@ public:
 #endif
                 scope.idle_performing=idle_performing;
                 scope.gliding=cache.gliding;
+                scope.diving=cache.diving;scope.dive_pitch=cache.dive_pitch;
                 if(form_view.mecha){
                     const auto signal=wuwa_action_signals::observer.read(anchor.pawn,anchor.controller,now);
                     scope.mecha_stunt=(signal.dynamic_flags&wuwa_mecha::stunt)!=0;
@@ -2945,7 +2985,9 @@ public:
         file<<"\"framing_hair_frames\":"<<view_framing_.hair_frames<<",\"framing_arm_frames\":"<<view_framing_.arm_frames
             <<",\"framing_peak_push_cm\":"<<view_framing_.peak_push<<",\"framing_peak_pull_cm\":"<<view_framing_.peak_pull
             <<",\"framing_peak_lower_cm\":"<<view_framing_.peak_lower
-            <<",\"arm_projection_samples\":"<<view_framing_.arm_samples<<",\"both_arms_in_frame\":"<<view_framing_.both_arms_in_frame<<',';
+            <<",\"arm_projection_samples\":"<<view_framing_.arm_samples<<",\"both_arms_in_frame\":"<<view_framing_.both_arms_in_frame
+            <<",\"swim_arm_samples\":"<<view_framing_.swim_samples<<",\"swim_both_arms\":"<<view_framing_.swim_both
+            <<",\"dive_arm_samples\":"<<view_framing_.dive_samples<<",\"dive_both_arms\":"<<view_framing_.dive_both<<',';
         const auto fade=wuwa_fade::gate.snapshot(GetTickCount64(),reinterpret_cast<uintptr_t>(GetForegroundWindow()));
         file<<"\"fade_gate_armed\":"<<(fade.armed?"true":"false")<<",\"fade_gate_reason\":\""<<fade.reason
             <<"\",\"fade_gate_revision\":"<<fade.revision<<",\"fade_gate_published_revision\":"<<fade.published_revision

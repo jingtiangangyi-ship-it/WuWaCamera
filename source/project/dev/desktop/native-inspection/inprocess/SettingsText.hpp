@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <string_view>
 #include <algorithm>
 
 namespace wuwa_settings_text {
@@ -17,10 +18,10 @@ enum class Id {
     shoulder_idle_cinema,shoulder_idle_delay_short,fp_sensory,fp_autofocus,eye_advanced,eye_forward_cm,eye_vertical_cm,
     combat_off,combat_fp_shoulder,combat_fp_orig,combat_all_orig,
     combat_help_0,combat_help_1,combat_help_2,combat_help_3,
-    fp_headbob,fp_headbob_off,fp_autofocus_help,diag_log_hint,fp_listener,fp_distortion,fp_distortion_help,panini_paused,panini_checking,body_adaptive,body_adaptive_help,count
+    fp_headbob,fp_headbob_off,fp_autofocus_help,diag_log_hint,fp_listener,fp_distortion,fp_distortion_help,panini_paused,panini_checking,body_adaptive,body_adaptive_help,diag_mask,count
 };
 inline constexpr std::array<std::array<const wchar_t*,3>,static_cast<size_t>(Id::count)> entries{{
-    {L"相机设置 · V1.2.1",L"Camera settings · V1.2.1",L"カメラ設定・V1.2.1"},
+    {L"相机设置 · V1.3",L"Camera settings · V1.3",L"カメラ設定・V1.3"},
     {L"关闭 ×",L"Close ×",L"閉じる ×"},
     {L"通用",L"General",L"一般"},
     {L"第一人称",L"First person",L"一人称"},
@@ -155,14 +156,14 @@ inline constexpr std::array<std::array<const wchar_t*,3>,static_cast<size_t>(Id:
     {L"攻击动作补偿",L"Attack action comp.",L"攻撃動作補正"},
     {L"功能运行诊断",L"Feature Diagnostics",L"機能動作診断"},
     {L"查看详情",L"Details",L"詳細を見る"},
-    {L"全部正常",L"All OK",L"すべて正常"},
+    {L"已检测项正常",L"Checked items OK",L"確認済み項目は正常"},
     {L"%d 项受阻",L"%d blocked",L"%d 件制限"},
-    {L"等待游戏初始化",L"Waiting for game",L"ゲーム待機中"},
-    {L"基础视角与遮罩",L"Base View & Head Mask",L"基本視点とマスク"},
-    {L"身体跟转与动作采样",L"Body Follow & Action Signals",L"身体追従と動作取得"},
-    {L"越肩视角与快捷缩放",L"Shoulder View & Quick Zoom",L"肩越し視点とズーム"},
+    {L"有项目待验证",L"Pending checks",L"確認待ち"},
+    {L"镜头输出",L"Camera output",L"カメラ出力"},
+    {L"身体跟转",L"Body rotation",L"身体追従"},
+    {L"视角辅助",L"View helper",L"視点補助"},
     {L"沉浸式 HUD",L"Immersive HUD",L"没入型 HUD"},
-    {L"动作补偿与动态避障",L"Action Comp. & Env Avoid",L"動作補正と環境回避"},
+    {L"移动状态识别",L"Movement detection",L"移動状態の検出"},
     {L"正常",L"OK",L"正常"},
     {L"等待中",L"Waiting",L"待機中"},
     {L"受阻",L"Blocked",L"制限"},
@@ -208,7 +209,44 @@ inline constexpr std::array<std::array<const wchar_t*,3>,static_cast<size_t>(Id:
     {L"畸变修正等待渲染检查",L"Waiting for render check",L"歪み補正は描画確認待ちです"},
     {L"自适应",L"Adaptive",L"自動追従"},
     {L"平视自由跟转；低头看身体停转（开阈值跟转可超限缓转）",L"Full follow ahead; pauses looking down (threshold optional).",L"正面は自由追従、下向き時は停止（しきい値で超過追従）"},
+    {L"头部遮罩",L"Head mask",L"頭部マスク"},
 }};
+inline const wchar_t* diagnostic_zh(std::string_view code){
+    if(code=="RUNTIME_IDENTITY_MISMATCH")return L"运行库版本未通过校验";
+    if(code=="ASSEMBLY_IDENTITY_MISMATCH")return L"游戏程序集版本未通过校验";
+    if(code=="ASSEMBLY_SET_CHANGED_OR_DUPLICATE")return L"游戏程序集已更换或重复加载";
+    if(code=="ORIGINAL_VIEW")return L"当前使用游戏原视角";
+    if(code=="FIRST_PERSON_WRITTEN")return L"第一人称镜头已写入";
+    if(code=="SHOULDER_WRITTEN")return L"越肩镜头已写入";
+    if(code=="STOCK_FALLBACK")return L"暂时回到游戏原视角";
+    if(code=="TRANSITION")return L"正在切换视角";
+    if(code=="NO_RECENT_MAIN_VIEW")return L"近期未收到主画面更新";
+    if(code=="WAITING_FOR_MAIN_VIEW")return L"等待首次镜头输出";
+    if(code=="MASK_APPLIED")return L"当前角色已收到遮罩绘制确认";
+    if(code=="MASK_MISSING")return L"当前角色持续缺少遮罩绘制确认";
+    if(code=="MASK_WAIT")return L"等待当前角色绘制";
+    if(code=="MASK_OFF")return L"当前视角未请求隐藏头部";
+    if(code=="BODY_ROTATION_WRITTEN")return L"近 5 秒内有身体转向写入";
+    if(code=="WAITING_FOR_BODY_ROTATION")return L"近 5 秒无写入，请在第一人称转向后查看";
+    if(code=="VIEW_WRITTEN")return L"近 5 秒内有第一人称视角写入";
+    if(code=="WAITING_FOR_VIEW_WRITE")return L"近 5 秒无写入，请进入第一人称后查看";
+    if(code=="WAITING_FOR_HUD_TICK")return L"等待 HUD 运行回报";
+    if(code=="HUD_STOPPED_CAMERA_UNCHANGED")return L"HUD 运行出错，镜头独立运行";
+    if(code=="EXPLORATION")return L"探索中，HUD 已执行隐藏";
+    if(code=="COMBAT")return L"战斗中，HUD 正在更新";
+    if(code=="HUD_VISIBLE")return L"HUD 正在更新，当前可见";
+    if(code=="GROUND_MOVEMENT")return L"已识别地面移动";
+    if(code=="DIVING_CUSTOM_18")return L"已识别潜水";
+    if(code=="SWIMMING_ENUM_MAPPING")return L"已识别水面游泳";
+    if(code=="CLIMBING_CUSTOM_ENUM_MAPPING")return L"已识别攀爬";
+    if(code=="OTHER_MOVEMENT_CURRENT_HEAD")return L"已读取其他移动状态";
+    if(code=="CUSTOM_ENUM_UNVERIFIED"||code=="ACTION_CUSTOM_ENUM_UNVERIFIED")return L"自定义动作校验未通过，潜水和攀爬暂停";
+    if(code=="ACTION_ENUM_OUT_OF_PROFILE")return L"当前动作编号尚未适配";
+    if(code=="ACTION_MOVEMENT_CODE_UNVERIFIED"||code=="ACTION_ACCESSOR_OR_MOVEMENT_TYPE_UNVERIFIED")return L"当前移动组件未通过校验";
+    if(code=="WAITING_FOR_MOVEMENT")return L"等待角色动作采样";
+    if(code=="DISABLED_BY_USER")return L"已在设置中关闭";
+    return nullptr;
+}
 inline const wchar_t* get(Id id,int language){
     if(language<3)return entries[static_cast<size_t>(id)][std::max(language,0)];
     const auto index=std::clamp(language-3,0,2);
@@ -222,6 +260,7 @@ inline const wchar_t* get(Id id,int language){
     case Id::fp_dynamics_help:return std::array{L"활강/탈것 기울기, 질주 FOV, 착지 반동 및 아래 시선 보정",L"Наклон в полёте/транспорте, FOV бега, посадка и взгляд вниз",L"滑翔/載具壓彎微傾、衝刺動態 FOV、落地微沉與低頭避領口"}[index];
     case Id::idle_compensation:return std::array{L"대기 동작 보정",L"Комп. ожидания",L"待機動作補償"}[index];
     case Id::attack_compensation:return std::array{L"공격 동작 보정",L"Комп. атаки",L"攻擊動作補償"}[index];
+    case Id::diag_mask:return std::array{L"머리 마스크",L"Маска головы",L"頭部遮罩"}[index];
     case Id::diag_title:return std::array{L"기능 동작 진단",L"Диагностика функций",L"功能運行診斷"}[index];
     case Id::diag_open:return std::array{L"상세 보기",L"Подробнее",L"查看詳情"}[index];
     case Id::diag_all_ok:return std::array{L"모두 정상",L"Всё в норме",L"全部正常"}[index];
@@ -298,7 +337,7 @@ inline const wchar_t* get(Id id,int language){
     case Id::hud_open_map:return std::array{L"HUD 배치도 열기 (%d/9 숨김)",L"Открыть схему HUD (%d/9)",L"開啟介面隱藏示意圖（已選 %d/9）"}[index];
     case Id::hud_map_title:return std::array{L"사용자 지정 HUD 배치도 (클릭하여 전환)",L"Схема скрытия HUD (клик — переключить)",L"自訂介面隱藏示意圖（點擊模組切換）"}[index];
     case Id::hud_map_legend:return std::array{L"강조 = 숨김   점선 = 표시",L"Голубой = скрыть   Пунктир = показать",L"亮青 = 隱藏   虛線 = 顯示"}[index];
-    case Id::title: return std::array{L"카메라 설정 · V1.2.1",L"Камера · V1.2.1",L"相機設定 · V1.2.1"}[index];
+    case Id::title: return std::array{L"카메라 설정 · V1.3",L"Камера · V1.3",L"相機設定 · V1.3"}[index];
     case Id::game_default: return std::array{L"게임 기본값",L"Как в игре",L"跟隨遊戲"}[index];
     case Id::action_compensation: return std::array{L"동작 보정 (동작에 맞춰 시점 회전)",L"Компенсация (камера следует поворотам)",L"動作補償（隨動作輕微轉動鏡頭）"}[index];
     case Id::shake_overridden: return std::array{L"머리 흔들림: 눈 위치 안정화 중 (저장 %d%%)",L"Качание: %d%% (стабилизация глаз)",L"頭部晃動：眼位穩定接管（已儲存 %d%%）"}[index];

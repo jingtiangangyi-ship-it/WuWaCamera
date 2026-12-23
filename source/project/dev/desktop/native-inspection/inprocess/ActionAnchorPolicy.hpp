@@ -4,7 +4,7 @@
 
 namespace wuwa_action_anchor {
 using Vec=wuwa_self::Vec;
-enum class Kind {unknown,ground,climb,swim,other};
+enum class Kind {unknown,ground,climb,swim,other,dive};
 struct Identity {uintptr_t actor{},mesh{},asset{};uint64_t generation{};};
 inline bool same(const Identity& a,const Identity& b){
     return a.actor==b.actor&&a.mesh==b.mesh&&a.asset==b.asset&&a.generation==b.generation;

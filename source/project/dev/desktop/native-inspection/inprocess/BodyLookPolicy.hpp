@@ -140,7 +140,7 @@ inline float model_eye_forward(float pitch_deg,int eye_height=1,float total_fov_
         const float raw_vert=std::isfinite(custom_vertical_cm)?std::clamp(custom_vertical_cm,-6.0f,3.5f):0.0f;
         const float hw=raw_vert>0.0f?std::clamp(high_weight,0.0f,1.0f):1.0f;
         const float eff_vert=raw_vert>0.0f?(raw_vert*hw):(prone_swim?raw_vert*0.4f:raw_vert);
-        base_fwd=prone_swim?(std::max)(fwd,-1.0f):fwd;
+        base_fwd=fwd;
         apply_vertical_clearance(eff_vert);
         // Fade locomotion pullback as the user dials forward toward the legacy eye zone
         // (+2.0 -> +4.0 cm) so legacy high (+4.0), middle (+6.0), and low (+16.5) stay exact.

@@ -1082,18 +1082,22 @@ class Renderer {
                 if(!skin.detail.empty()){wrapped_text(utf8(skin.detail.c_str()).c_str(),Colors::text_muted);vspace(2.0f);}
                 struct DiagItem { Id title; int state; std::string detail; const char* id; };
                 const auto st=[](bool ok,bool wait,bool off){return off?3:(ok?2:(wait?1:0));};
-                const std::string base_det=diag.base_code+(diag.dxc_loaded?" · DXC OK":" · DXC FAIL")+(diag.head_classified?" · Mesh OK":"");
-                const std::string fac_det=diag.facing_error.empty()?diag.facing_stage:diag.facing_error+" ("+diag.facing_stage+")";
-                const std::string vw_det=!diag.view_error.empty()?diag.view_error:(!diag.view_caps.empty()?diag.view_caps:diag.view_stage);
-                const std::string hd_det=diag.hud_error.empty()?diag.hud_stage:diag.hud_error+" ("+diag.hud_stage+")";
-                const std::string act_det=std::string(text(Id::idle_compensation))+":"+(diag.idle_comp_active?"ON":"OFF")+"  "+
+                const auto detail=[&](const std::string& code){
+                    if(label_language(Id::diag_title)==0)if(auto zh=wuwa_settings_text::diagnostic_zh(code))return utf8(zh);
+                    return code;
+                };
+                const auto fac_det=diag.facing_error.empty()?detail(diag.facing_stage):diag.facing_error+" ("+diag.facing_stage+")";
+                const auto vw_det=!diag.view_error.empty()?diag.view_error:detail(diag.view_caps.empty()?diag.view_stage:diag.view_caps);
+                const auto hd_det=diag.hud_error.empty()?detail(diag.hud_stage):diag.hud_error+" ("+diag.hud_stage+")";
+                const auto act_det=detail(diag.action_code)+"  "+text(Id::idle_compensation)+":"+(diag.idle_comp_active?"ON":"OFF")+"  "+
                     text(Id::attack_compensation)+":"+(diag.attack_comp_active?"ON":"OFF");
-                const std::array<DiagItem,5> items{{
-                    {Id::diag_sec_base,diag.base_ok?2:0,base_det,"##diag0"},
+                const std::array<DiagItem,6> items{{
+                    {Id::diag_sec_base,diag.camera,detail(diag.base_code),"##diag0"},
+                    {Id::diag_mask,diag.mask,detail(diag.mask_detail()),"##diag5"},
                     {Id::diag_sec_facing,st(diag.facing_ok,diag.facing_waiting,diag.facing_disabled),fac_det,"##diag1"},
                     {Id::diag_sec_view,st(diag.view_ok,diag.view_waiting,diag.view_disabled),vw_det,"##diag2"},
                     {Id::diag_sec_hud,st(diag.hud_ok,diag.hud_waiting,diag.hud_disabled),hd_det,"##diag3"},
-                    {Id::diag_sec_action,diag.action_ok?2:0,act_det,"##diag4"}
+                    {Id::diag_sec_action,diag.action,act_det,"##diag4"}
                 }};
                 for(const auto& item:items){
                     const ImU32 bcol=item.state==0?Colors::diag_err_border:item.state==2?Colors::diag_ok_border:Colors::pill_border;

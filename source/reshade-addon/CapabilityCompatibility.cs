@@ -52,16 +52,36 @@ namespace WuWaCamera {
             }
         }
         internal static string InputSpaceField = "IsLocalInputInternal";
-        private static bool Cn40(Assembly[] assemblies) {
-            return assemblies[0].ManifestModule.ModuleVersionId==new Guid("a4fc1eb5-5d86-4304-a978-592380f79761") &&
-                   assemblies[1].ManifestModule.ModuleVersionId==new Guid("ef532d5e-8c92-42fd-a492-c686de48a4cd") &&
-                   assemblies[2].ManifestModule.ModuleVersionId==new Guid("7d6e83e8-f9f0-4e88-bd76-76fda764a8fb");
+        // Select a candidate schema by the input representation. The capability
+        // manifest below still verifies the exact members, ABI and value layouts.
+        private static string InputSchema(Type input) {
+            if(input==null)return null;
+            const BindingFlags fields=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public|BindingFlags.DeclaredOnly;
+            FieldInfo modern=input.GetField("InputDirectSpaceInternal",fields);
+            FieldInfo legacy=input.GetField("IsLocalInputInternal",fields);
+            if(modern==null)return legacy!=null&&legacy.FieldType==typeof(bool)?legacy.Name:null;
+            Type space=modern.FieldType;
+            if(legacy!=null||!space.IsEnum||space.FullName!="EInputDirectSpace"||space.Assembly!=input.Assembly)return null;
+            FieldInfo relative=space.GetField("Relative",BindingFlags.Public|BindingFlags.Static);
+            return relative!=null&&relative.IsLiteral&&Convert.ToInt64(relative.GetRawConstantValue())==1?modern.Name:null;
         }
         // CN 4.0 SetInputFacingFromInputDirect compares EInputDirectSpace.Relative (1).
         // World and World3D must not be grouped with Relative. Legacy true also converts to 1.
         internal static bool LocalInput(object value) { return Convert.ToInt32(value)==1; }
         private static string Verify(string capability,Assembly[] assemblies) {
-            bool cn40=Cn40(assemblies);
+            // HUD has its own contract and no dependency on locomotion fields.
+            if(capability=="HUD") {
+                string modern=VerifyManifest(capability,assemblies,true);
+                if(modern=="PASS")return modern;
+                return VerifyManifest(capability,assemblies,false)=="PASS"?"PASS":modern;
+            }
+            string schema=InputSchema(assemblies[0].GetType("CharacterInputComponent",false));
+            if(schema==null)return "CAPABILITY_INPUT_SCHEMA_UNKNOWN:"+capability;
+            string result=VerifyManifest(capability,assemblies,schema=="InputDirectSpaceInternal");
+            if(result=="PASS")InputSpaceField=schema;
+            return result;
+        }
+        private static string VerifyManifest(string capability,Assembly[] assemblies,bool cn40) {
             using(Stream stream=typeof(CapabilityCompatibility).Assembly.GetManifestResourceStream("WuWaCamera.Capability."+capability+(cn40?".40.txt":".txt"))) {
                 if(stream==null)return "CAPABILITY_MANIFEST_MISSING:"+capability;
                 using(StreamReader reader=new StreamReader(stream,Encoding.UTF8)) {
@@ -110,7 +130,6 @@ namespace WuWaCamera {
                             if(bodyWarnings.Count<16&&!bodyWarnings.Contains(warning))bodyWarnings.Add(warning);
                     }
                     if(types==0)return "CAPABILITY_MANIFEST_EMPTY";
-                    if(cn40)InputSpaceField="InputDirectSpaceInternal";
                     return "PASS";
                 }
             }

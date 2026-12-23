@@ -1,5 +1,6 @@
 #pragma once
 #include "ViewAnglePolicy.hpp"
+#include "WaterView.hpp"
 #include "RenderIdentityWitness.hpp"
 #include "NativeHeadMaskState.hpp"
 #include "NativeActionState.hpp"
@@ -24,7 +25,8 @@ struct Scope {
     bool torso_yaw_offset_valid{};
     bool idle_performing{};
     bool (*input_blocked)(void*){};
-    bool gliding{},mecha_stunt{};
+    bool gliding{},mecha_stunt{},diving{};
+    float dive_pitch{};
 };
 class Guard {
     std::mutex mutex_;Scope scope_;wuwa_anchor::Reader reader_;
@@ -101,7 +103,8 @@ class Guard {
             limits={90,-85,85,false};
         }else if(form.mecha&&action.mech_hover()){
             limits={90,-75,75,!s.mecha_stunt};
-        }else if(action.kind==wuwa_action_anchor::Kind::swim)limits={75,-55,65,true};
+        }else if(action.kind==wuwa_action_anchor::Kind::dive)limits=wuwa_water_view::limits(s.diving?s.dive_pitch:0.f);
+        else if(action.kind==wuwa_action_anchor::Kind::swim)limits={75,-55,65,true};
         else if(action.kind==wuwa_action_anchor::Kind::climb)limits={60,-60,70,true};
         else if(s.gliding&&action.kind==wuwa_action_anchor::Kind::other)limits={60,-75,75,true};
         else limits={90,-75,75,action.mode!=1&&action.mode!=2};
@@ -306,7 +309,7 @@ public:
             action_observation_.commit(*out_yaw);
         }else action_observation_.reset();
         if(*out_yaw!=requested)++observation_limits_;
-        *out_pitch=settings.character_facing_view?wuwa_view_angle::pitch(pitch,limits):pitch;*out_roll=roll;
+        *out_pitch=(settings.character_facing_view||scope_.diving)?wuwa_view_angle::pitch(pitch,limits):pitch;*out_roll=roll;
         ++accepted_;if(*out_yaw==requested)++yaw_passthrough_;++modes_[mode];
         const bool limited=std::abs(wuwa_view_angle::wrap(*out_pitch-pitch))>0.001f;
         const bool body_turned=root_sampled_&&std::abs(wuwa_view_angle::wrap(reference-sampled_root_))>=2;
@@ -321,10 +324,10 @@ public:
     void render(float* rotation,const wuwa_head_rotation::Quat* gravity=nullptr,float animation_yaw=0){
         if(!ready||!rotation)return;
         const auto settings=wuwa_settings::store.active();
-        if(!settings.character_facing_view&&settings.idle_turn_speed_dps!=0)return;
         std::scoped_lock lock(mutex_);
+        if(!scope_.diving&&!settings.character_facing_view&&settings.idle_turn_speed_dps!=0)return;
         const bool turn_off=stationary_turn_off(settings);
-        if(!settings.character_facing_view&&(!turn_off||!observation_.active()))return;
+        if(!scope_.diving&&!settings.character_facing_view&&(!turn_off||!observation_.active()))return;
         wuwa_anchor::Snapshot anchor;float reference{};wuwa_view_angle::Limits limits;uint8_t mode{};
         if(!live_locked(scope_.pawn,scope_.controller,GetTickCount64(),anchor,reference,limits,mode,gravity!=nullptr))return;
         wuwa_head_rotation::Vec view{rotation[0],rotation[1],rotation[2]};
@@ -338,7 +341,7 @@ public:
         const auto original=view;
         if(mode==6&&limits.action_yaw&&adaptive_looking_down_&&wuwa_render_witness::bus.read().asset_family==78)
             reference=wuwa_view_angle::yaw(hover_center_,reference,12.f);
-        if(settings.character_facing_view)view[0]=wuwa_view_angle::pitch(view[0],limits);
+        if(settings.character_facing_view||scope_.diving)view[0]=wuwa_view_angle::pitch(view[0],limits);
         if(mode==1&&observation_.active()){
             const float player_yaw=wuwa_view_angle::wrap(view[1]-animation_yaw);
             const float half=turn_off?idle_turn_threshold:wuwa_view_angle::IdleObservation::half_angle;

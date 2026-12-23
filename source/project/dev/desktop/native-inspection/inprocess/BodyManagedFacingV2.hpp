@@ -139,7 +139,7 @@ class Bridge {
         try{
             if(error){self->faulted_=true;++self->exceptions_;}
             else if(result>=3100&&result<=3103)++self->offset_events_[static_cast<size_t>(result-3100)];
-            else if(result==1)++self->writes_;
+            else if(result==1){++self->writes_;wuwa_settings::diagnostics.facing_write=GetTickCount64();}
             else if(result>=100){
                 if(wuwa_body_facing::bridge.managed_owner(pawn)){
                     if(result<200){++self->missing_calls_;self->missing_mask_=result-100;}
@@ -224,12 +224,12 @@ class Bridge {
     void sync_diagnostics() const {
         const bool facing_ready=prepared_.load(std::memory_order_acquire)&&facing_active_.load(std::memory_order_acquire)&&!faulted_.load(std::memory_order_acquire);
         const bool view_ready=view_prepared_.load(std::memory_order_acquire)&&view_active_.load(std::memory_order_acquire)&&!view_faulted_.load(std::memory_order_acquire);
-        const bool facing_ok=(facing_ready||(compatibility_verified_&&!facing_disabled_))&&!faulted_.load(std::memory_order_acquire);
-        const bool view_ok=(view_ready||(view_compatibility_verified_&&!view_disabled_))&&!view_faulted_.load(std::memory_order_acquire);
+        const bool facing_ok=facing_ready&&!facing_disabled_;
+        const bool view_ok=view_ready&&!view_disabled_&&!runtime_faulted_;
         const bool facing_wait=!facing_disabled_&&!facing_ok&&compatibility_error_.empty()&&!faulted_.load(std::memory_order_acquire);
-        const bool view_wait=!view_disabled_&&!view_ok&&view_error_.empty()&&!view_faulted_.load(std::memory_order_acquire);
+        const bool view_wait=!runtime_faulted_&&!view_disabled_&&!view_ok&&view_error_.empty()&&!view_faulted_.load(std::memory_order_acquire);
         wuwa_settings::diagnostics.set_facing(facing_ok,facing_wait,stage_,compatibility_error_,assembly_profile_,exceptions_,facing_disabled_);
-        wuwa_settings::diagnostics.set_view(view_ok,view_wait,view_stage_,view_error_,view_capabilities_,view_exceptions_,view_disabled_);
+        wuwa_settings::diagnostics.set_view(view_ok,view_wait,runtime_faulted_?stage_:view_stage_,view_error_,view_ok?view_capabilities_:"",view_exceptions_,view_disabled_);
     }
     bool signature(void* method,bool instance,std::initializer_list<int> types,int return_type=1){
         auto* sig=mono<void*>("mono_method_signature",method);
@@ -340,8 +340,8 @@ class Bridge {
         if(exception)OutputDebugStringA("WuWaCamera: sensory cleanup invocation failed\n");
     }
     static void __cdecl view_observe(int result){
-        const auto error=GetLastError();if(result==1)++instance_->view_writes_;
-        else if(result==2)++instance_->view_follow_writes_;
+        const auto error=GetLastError();if(result==1){++instance_->view_writes_;wuwa_settings::diagnostics.view_write=GetTickCount64();}
+        else if(result==2){++instance_->view_follow_writes_;wuwa_settings::diagnostics.facing_write=GetTickCount64();}
         else if(result>100&&result<=163){++instance_->view_follow_gates_;instance_->view_follow_gate_mask_=result-100;for(size_t i=0;i<6;++i)if((result-100)&(1<<i))++instance_->view_follow_gate_counts_[i];}
         else if(result==4)++instance_->view_follow_denied_;
         else if(result==5)++instance_->sprint_blocked_;
@@ -352,7 +352,7 @@ class Bridge {
         else if(result==10)++instance_->commands_passed_;
         else if(result==11)++instance_->command_errors_;
         else if(result==12)++instance_->surface_errors_;
-        else if(result==13)++instance_->gravity_writes_;
+        else if(result==13){++instance_->gravity_writes_;wuwa_settings::diagnostics.facing_write=GetTickCount64();}
         else if(result==14)++instance_->gravity_denied_;
         else if(result==15)++instance_->gravity_errors_;
         else if(result==16)++instance_->water_actor_errors_;
@@ -577,7 +577,7 @@ class Bridge {
                 if(!want_view&&!view_prepared_.load(std::memory_order_acquire)&&!view_faulted_.load(std::memory_order_acquire)&&(!view_disabled_||std::strcmp(view_stage_,"DISABLED_BY_USER")!=0)){
                     view_disabled_=true;view_stage_="DISABLED_BY_USER";diag_changed=true;
                 }
-                if(diag_changed)sync_diagnostics();
+                if(diag_changed||faulted_||view_faulted_)sync_diagnostics();
             }
             return;
         }
@@ -598,7 +598,7 @@ class Bridge {
             if(!fixture){
                 wchar_t path[32768]{};if(!GetModuleFileNameW(runtime_,path,32768))return;
                 const auto runtime_hash=wuwa_client::matches(wuwa_client::bilibili_hash)?"0debe7e6ac8d0e23a1f5a11fd494dfe0322ccb47f4b991847245a4d79a46769c":wuwa_client::matches(wuwa_client::global_hash)?"fb7e666a2ae0c7f8be5a3b114c4a897c7f39e7f99dc13b3ab89955258dd08829":"fc205bf3c7baa98a21ab21bcb95b12a0df443eabcfc9aa4455e7ce5864fe41d3";
-                if(!hash_matches(path,runtime_hash)&&!(wuwa_client::portable_ready&&wuwa_portable_managed::verify(runtime_))){stage_="RUNTIME_IDENTITY_MISMATCH";runtime_faulted_=true;faulted_=true;return;}
+                if(!hash_matches(path,runtime_hash)&&!(wuwa_client::portable_ready&&wuwa_portable_managed::verify(runtime_))){stage_="RUNTIME_IDENTITY_MISMATCH";runtime_faulted_=true;faulted_=true;sync_diagnostics();return;}
             }
             verified_runtime_=runtime_;
         }
@@ -608,12 +608,12 @@ class Bridge {
         for(size_t i=0;i<3;++i)if(images.second[i])assembly_mask_|=1U<<i;
         if(assembly_mask_!=7)return;
         if(duplicate_assembly_||(assembly_images_[0]&&assembly_images_!=images.second)){
-            stage_="ASSEMBLY_SET_CHANGED_OR_DUPLICATE";runtime_faulted_=faulted_=view_faulted_=true;wuwa_view_guard::guard.ready=false;return;
+            stage_="ASSEMBLY_SET_CHANGED_OR_DUPLICATE";runtime_faulted_=faulted_=view_faulted_=true;wuwa_view_guard::guard.ready=false;sync_diagnostics();return;
         }
         assembly_images_=images.second;
         for(size_t i=0;i<3;++i){const char* guid=mono<const char*>("mono_image_get_guid",images.second[i]);assembly_guids_[i]=guid?guid:"";}
         const auto* assembly_profile=wuwa_managed_profiles::match(assembly_guids_);
-        if(!wuwa_managed_profiles::can_verify_game(assembly_guids_,wuwa_client::update38())){stage_="ASSEMBLY_IDENTITY_MISMATCH";runtime_faulted_=true;faulted_=true;return;}
+        if(!wuwa_managed_profiles::can_verify_game(assembly_guids_,wuwa_client::update38())){stage_="ASSEMBLY_IDENTITY_MISMATCH";runtime_faulted_=true;faulted_=true;sync_diagnostics();return;}
         if(!hud_game_image_.load()){
             hud_require_contract_=wuwa_client::update38()||!assembly_profile;
             hud_game_image_.store(images.second[0]);
@@ -709,8 +709,8 @@ class Bridge {
         else stage_="READY_DISABLED_PENDING_LIVE_ADMISSION";
     }
 public:
-    inline static constexpr const char* view_helper_sha256="b257cab9afb25093811a9a3891e6f4eeefcac4bae6104c6450be713542b56dad";
-    inline static constexpr const char* helper_sha256="6d43839013b858808a6315133045285d256b2816450654791ac043de9a43e9e0";
+    inline static constexpr const char* view_helper_sha256="a22243dd1ee8658667179bf6aef4713804f56dcb9e61d02b4807a2f942bbc8e7";
+    inline static constexpr const char* helper_sha256="cca874271aeac8c99e4779db333d661420df977c998248e74d32148a18390c12";
     void defer_until_live_world(bool defer){live_world_admitted_.store(!defer,std::memory_order_release);}
     void admit_live_world(){live_world_admitted_.store(true,std::memory_order_release);}
     bool live_world_admitted()const{return live_world_admitted_.load(std::memory_order_acquire);}
@@ -791,7 +791,7 @@ public:
                     view_disabled_=false;view_stage_="WAITING_FOR_VERIFIED_RUNTIME";changed=true;
                 }
             }
-            if(changed)sync_diagnostics();
+            if(changed||faulted_||view_faulted_)sync_diagnostics();
         }catch(...){}
     }
 #ifdef WUWA_SIDE_FIXTURE

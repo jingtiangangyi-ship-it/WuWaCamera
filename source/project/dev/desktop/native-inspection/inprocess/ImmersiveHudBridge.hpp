@@ -24,7 +24,8 @@ class Bridge {
     std::atomic<bool> prepared_{},failed_{};
     bool busy_{},hooks_active_{},cam_hooks_active_{},disabled_{};
     uint64_t disable_requested_at_{};
-    uint64_t last_poll_{},next_report_{};
+    uint64_t last_poll_{},next_report_{},next_hud_sample_{},last_hud_progress_{};
+    std::string hud_stage_,hud_calls_;
     const char* last_reported_stage_{};
     std::string last_reported_error_;
     uintptr_t target_{},replacement_{},show_target_{},show_replacement_{};
@@ -360,8 +361,13 @@ private:
         const bool detailed=wuwa_log::sink.detailed();
         const bool changed=stage_!=last_reported_stage_||error_!=last_reported_error_;
         const bool is_failed=failed_.load(std::memory_order_acquire);
-        const bool hud_wait=!disabled_&&!hooks_active_&&error_.empty()&&!is_failed;
-        wuwa_settings::diagnostics.set_hud(hooks_active_&&!is_failed,hud_wait,stage_,error_,disabled_);
+        const bool active=hooks_active_&&!is_failed&&!disabled_;
+        const bool fresh=active&&last_hud_progress_&&now<=last_hud_progress_+3000;
+        const bool applied=fresh&&(hud_stage_=="EXPLORATION"||hud_stage_=="COMBAT"||hud_stage_=="FADING_OUT"||
+            hud_stage_=="OUT_OF_COMBAT_DELAY"||hud_stage_=="HUD_VISIBLE"||hud_stage_=="CINEMATIC_HUD");
+        const bool stopped=active&&hud_stage_=="HUD_STOPPED_CAMERA_UNCHANGED";
+        const bool hud_wait=!disabled_&&!applied&&!stopped&&error_.empty()&&!is_failed;
+        wuwa_settings::diagnostics.set_hud(applied,hud_wait,!active?stage_:fresh||stopped?hud_stage_:"WAITING_FOR_HUD_TICK",error_,disabled_);
         if(directory_.empty())return;
         if(!force&&!changed&&now<next_report_)return;
         next_report_=now+(detailed?2000ULL:60000ULL);
@@ -397,7 +403,7 @@ public:
     void fixture_runtime(HMODULE runtime){runtime_=runtime;}
     std::string fixture_string(void* value,size_t limit=8192){return string_value(value,limit);}
 #endif
-    inline static constexpr const char* helper_sha256="c971f23ae9ffd52f3cbf90e35df73f55a7b87a0c5ff903d2286e7f47a511cc3f";
+    inline static constexpr const char* helper_sha256="182b5307746a7754cbcb4f67c923b53db1c49b5ce687ce3a4502ed2954c0b816";
     void reconcile(bool enable_hud,bool enable_cam=true)noexcept {
         try {
             std::unique_lock lock(mutex_,std::try_to_lock);
@@ -475,8 +481,20 @@ public:
             }
             busy_=true;
             if(!prepared_.load(std::memory_order_acquire)&&!failed_.load(std::memory_order_acquire))prepare(game,verify_contract,images);
-            if(report_method_&&(hooks_active_||cam_hooks_active_)&&(wuwa_log::sink.detailed()||now>=next_report_||stage_!=last_reported_stage_))
+            if(report_method_&&(hooks_active_||cam_hooks_active_)&&(wuwa_log::sink.detailed()||now>=next_report_||
+                stage_!=last_reported_stage_||(hooks_active_&&now>=next_hud_sample_))){
+                next_hud_sample_=now+1000;
                 managed_=string_value(invoke(report_method_));
+                // Read only the fixed prefix emitted by ImmersiveHud.Report. A cached report is not a new tick.
+                const auto calls=managed_.find("\"calls\":");
+                const auto stage=managed_.find("\"stage\":\"");
+                hud_stage_.clear();
+                if(calls!=std::string::npos&&stage!=std::string::npos){
+                    const auto count=managed_.substr(calls+8,managed_.find(',',calls+8)-(calls+8));
+                    hud_stage_=managed_.substr(stage+9,managed_.find('"',stage+9)-(stage+9));
+                    if(count!=hud_calls_){hud_calls_=count;last_hud_progress_=now;}
+                }
+            }
             write_status(now);busy_=false;
         }catch(const std::exception& exception){busy_=false;failed_.store(true,std::memory_order_release);error_=exception.what();stage_="STANDALONE_HUD_STOPPED_CAMERA_UNCHANGED";write_status(GetTickCount64(),true);}
         catch(...){busy_=false;failed_.store(true,std::memory_order_release);error_="Unidentified HUD bridge exception";stage_="STANDALONE_HUD_STOPPED_CAMERA_UNCHANGED";write_status(GetTickCount64(),true);}

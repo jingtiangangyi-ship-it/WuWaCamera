@@ -26,7 +26,7 @@ class Panel {
     static constexpr wchar_t class_name[]=L"WuWaFirstPersonSettingsV2";
     static constexpr wchar_t hud_map_class[]=L"WuWaHudLayoutMapV1";
     static constexpr wchar_t diag_class[]=L"WuWaDiagnosticsPopupV1";
-    static constexpr int diag_width=540,diag_height=494;
+    static constexpr int diag_width=540,diag_height=570;
     static constexpr int close_left=396;
     static constexpr int module_offset=64,eye_adv_bar=38;
     static constexpr int idle_turn_slider_y=500+module_offset+eye_adv_bar,idle_turn_drag=10;
@@ -1120,25 +1120,28 @@ private:
         SetTextColor(dc,RGB(239,245,250));label(dc,22,16,tr(Id::diag_title));
         SelectObject(dc,small_font?small_font:GetStockObject(DEFAULT_GUI_FONT));
         SetTextColor(dc,RGB(149,169,189));
-        auto widen=[](const std::string& s){std::wstring w;w.reserve(s.size());for(unsigned char c:s)w.push_back(static_cast<wchar_t>(c));return w;};
+        auto widen=[&](const std::string& s){
+            if(v.language==0)if(auto zh=wuwa_settings_text::diagnostic_zh(s))return std::wstring(zh);
+            std::wstring w;w.reserve(s.size());for(unsigned char c:s)w.push_back(static_cast<wchar_t>(c));return w;};
         const std::wstring prof=widen(d.profile);
         RECT pr{230,18,430,38};DrawTextW(dc,prof.c_str(),-1,&pr,DT_RIGHT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
         button(dc,{442,10,520,42},tr(Id::close));
         struct Item { Id title; int state; std::wstring detail; };
         const auto st=[](bool ok,bool wait,bool off){return off?3:(ok?2:(wait?1:0));};
-        const std::wstring base_det=widen(d.base_code)+(d.dxc_loaded?L" · DXC OK":L" · DXC FAIL")+(d.head_classified?L" · Mesh OK":L"");
+        const auto mask_det=widen(d.mask_detail());
         const std::wstring fac_det=d.facing_error.empty()?widen(d.facing_stage):widen(d.facing_error)+L" ("+widen(d.facing_stage)+L")";
         const std::wstring vw_det=!d.view_error.empty()?widen(d.view_error):(!d.view_caps.empty()?widen(d.view_caps):widen(d.view_stage));
         const std::wstring hd_det=d.hud_error.empty()?widen(d.hud_stage):widen(d.hud_error)+L" ("+widen(d.hud_stage)+L")";
-        const std::wstring act_det=std::wstring(L"Idle:")+(d.idle_comp_active?L"ON":L"OFF")+L"  Attack:"+(d.attack_comp_active?L"ON":L"OFF")+L"  Env:"+(d.env_active?L"ON":L"OFF");
-        const std::array<Item,5> items{{
-            {Id::diag_sec_base,d.base_ok?2:0,base_det},
+        const std::wstring act_det=widen(d.action_code)+L"   Idle:"+(d.idle_comp_active?L"ON":L"OFF")+L"  Attack:"+(d.attack_comp_active?L"ON":L"OFF")+L"  Env:"+(d.env_active?L"ON":L"OFF");
+        const std::array<Item,6> items{{
+            {Id::diag_sec_base,d.camera,widen(d.base_code)},
+            {Id::diag_mask,d.mask,mask_det},
             {Id::diag_sec_facing,st(d.facing_ok,d.facing_waiting,d.facing_disabled),fac_det},
             {Id::diag_sec_view,st(d.view_ok,d.view_waiting,d.view_disabled),vw_det},
             {Id::diag_sec_hud,st(d.hud_ok,d.hud_waiting,d.hud_disabled),hd_det},
-            {Id::diag_sec_action,d.action_ok?2:0,act_det}
+            {Id::diag_sec_action,d.action,act_det}
         }};
-        for(int i=0;i<5;++i){
+        for(int i=0;i<6;++i){
             const int y=58+i*76;
             RECT card_r{20,y,diag_width-20,y+66};
             const auto fill=CreateSolidBrush(RGB(27,35,47));
@@ -1158,8 +1161,8 @@ private:
         SelectObject(dc,small_font?small_font:GetStockObject(DEFAULT_GUI_FONT));
         SetTextColor(dc,RGB(156,173,192));
         const auto skin=wuwa_auto_skin::get_status();
-        RECT skin_area{24,440,diag_width-24,462};DrawTextW(dc,skin.detail.c_str(),-1,&skin_area,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
-        label(dc,24,466,tr(Id::diag_log_hint));
+        RECT skin_area{24,516,diag_width-24,538};DrawTextW(dc,skin.detail.c_str(),-1,&skin_area,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
+        label(dc,24,542,tr(Id::diag_log_hint));
         SelectObject(dc,prior);
         if(title_font)DeleteObject(title_font);if(body_font)DeleteObject(body_font);if(small_font)DeleteObject(small_font);
     }

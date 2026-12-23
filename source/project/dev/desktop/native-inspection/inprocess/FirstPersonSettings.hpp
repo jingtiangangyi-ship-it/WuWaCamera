@@ -398,10 +398,9 @@ public:
 inline Store store;
 
 struct DiagnosticsSnapshot {
-    bool base_ok{true};
-    bool dxc_loaded{true};
-    bool head_classified{};
-    std::string base_code{"READY"};
+    // Same states as the two diagnostic panels: blocked, awaiting evidence, observed, off.
+    int camera{1},mask{3},action{1};
+    std::string base_code{"WAITING_FOR_MAIN_VIEW"},action_code{"WAITING_FOR_MOVEMENT"};
     bool facing_ok{};
     bool facing_waiting{true};
     bool facing_disabled{};
@@ -420,42 +419,89 @@ struct DiagnosticsSnapshot {
     bool hud_disabled{};
     std::string hud_stage{"WAITING_FOR_VERIFIED_RUNTIME"};
     std::string hud_error;
-    bool action_ok{true};
     bool idle_comp_active{};
     bool attack_comp_active{};
     bool env_active{};
     std::string profile{"UNVERIFIED"};
     uint64_t revision{};
+    const char* mask_detail()const{
+        return mask==3?"MASK_OFF":mask==2?"MASK_APPLIED":mask==1?"MASK_WAIT":"MASK_MISSING";
+    }
     int blocked_count() const {
         int n = 0;
-        if (!base_ok) ++n;
+        if (!camera) ++n;
+        if (!mask) ++n;
         if (!facing_disabled && !facing_ok && !facing_waiting) ++n;
         if (!view_disabled && !view_ok && !view_waiting) ++n;
         if (!hud_disabled && !hud_ok && !hud_waiting) ++n;
-        if (!action_ok) ++n;
+        if (!action) ++n;
         return n;
     }
     bool any_waiting() const {
-        return (!facing_disabled && facing_waiting) || (!view_disabled && view_waiting) || (!hud_disabled && hud_waiting);
+        return camera==1 || mask==1 || action==1 || (!facing_disabled && facing_waiting) || (!view_disabled && view_waiting) || (!hud_disabled && hud_waiting);
     }
 };
 
 class DiagnosticsStore {
     mutable std::mutex mutex_;
     DiagnosticsSnapshot snap_;
+    uint64_t last_frame_{},last_movement_{},last_hud_{},missing_mask_since_{};
+    uintptr_t mask_mesh_{},mask_asset_{};
+    bool stale(uint64_t now)const{return last_frame_&&now>last_frame_+2500&&snap_.camera!=3;}
 public:
-    DiagnosticsSnapshot get() const { std::scoped_lock lock(mutex_); return snap_; }
-    uint64_t revision() const { std::scoped_lock lock(mutex_); return snap_.revision; }
-    void set_base(bool ok, bool dxc, bool classified, const std::string& code) {
+    std::atomic<uint64_t> facing_write{},view_write{};
+    DiagnosticsSnapshot get() const {
         std::scoped_lock lock(mutex_);
-        if (snap_.base_ok == ok && snap_.dxc_loaded == dxc && snap_.head_classified == classified && snap_.base_code == code) return;
-        snap_.base_ok = ok; snap_.dxc_loaded = dxc; snap_.head_classified = classified; snap_.base_code = code;
-        ++snap_.revision;
+        auto result=snap_;
+        const auto now=GetTickCount64();
+        if(result.facing_ok){
+            const auto tick=facing_write.load();
+            result.facing_ok=tick&&now<=tick+5000;result.facing_waiting=!result.facing_ok;
+            result.facing_stage=result.facing_ok?"BODY_ROTATION_WRITTEN":"WAITING_FOR_BODY_ROTATION";
+        }
+        if(result.view_ok){
+            const auto tick=view_write.load();
+            result.view_ok=tick&&now<=tick+5000;result.view_waiting=!result.view_ok;
+            result.view_caps=result.view_ok?"VIEW_WRITTEN":"WAITING_FOR_VIEW_WRITE";
+        }
+        if(result.hud_ok&&now>last_hud_+3000){
+            result.hud_ok=false;result.hud_waiting=true;result.hud_stage="WAITING_FOR_HUD_TICK";
+        }
+        if(result.action!=3&&now>last_movement_+2500){
+            result.action=1;result.action_code="WAITING_FOR_MOVEMENT";
+        }
+        if(stale(now)&&result.camera!=0){
+            result.camera=1;result.base_code="NO_RECENT_MAIN_VIEW";
+            if(result.mask!=3)result.mask=1;
+            result.action=1;result.action_code="WAITING_FOR_MOVEMENT";
+        }
+        return result;
+    }
+    uint64_t revision() const { std::scoped_lock lock(mutex_); const auto now=GetTickCount64();
+        return 32*snap_.revision+16*(now>last_hud_+3000)+8*(now>last_movement_+2500)+4*stale(now)+2*(now<=facing_write.load()+5000)+(now<=view_write.load()+5000); }
+    void frame(uint64_t now,int mode,bool written,bool fallback,bool transition,const char* reason,
+               bool mask_requested,bool masked,uintptr_t mesh,uintptr_t asset){
+        std::scoped_lock lock(mutex_);
+        const bool requested=mode>=3&&mode<=5;
+        const int camera=!requested?3:transition||fallback?1:written?2:
+            (std::string_view(reason).find("FAILED")!=std::string_view::npos||std::string_view(reason).find("UNVERIFIED")!=std::string_view::npos?0:1);
+        const char* code=!requested?"ORIGINAL_VIEW":transition?"TRANSITION":fallback?"STOCK_FALLBACK":
+            written?(mode==3?"FIRST_PERSON_WRITTEN":"SHOULDER_WRITTEN"):reason;
+        if(mesh!=mask_mesh_||asset!=mask_asset_||!mask_requested||masked||now>last_frame_+2500)
+            missing_mask_since_=0;
+        mask_mesh_=mesh;mask_asset_=asset;last_frame_=now;
+        if(mask_requested&&!masked&&!missing_mask_since_)missing_mask_since_=now;
+        const int mask=!mask_requested?3:masked?2:now>=missing_mask_since_+1500?0:1;
+        if(snap_.camera!=camera||snap_.mask!=mask||snap_.base_code!=code){
+            snap_.camera=camera;snap_.mask=mask;snap_.base_code=code;++snap_.revision;
+        }
+        if(!requested&&snap_.action!=3){snap_.action=3;snap_.action_code="ORIGINAL_VIEW";++snap_.revision;}
     }
     void set_facing(bool ok, bool waiting, const std::string& stage, const std::string& err, const std::string& profile, uint64_t ex, bool disabled = false) {
         std::scoped_lock lock(mutex_);
         if (snap_.facing_ok == ok && snap_.facing_waiting == waiting && snap_.facing_disabled == disabled && snap_.facing_stage == stage &&
             snap_.facing_error == err && snap_.profile == profile && snap_.facing_exceptions == ex) return;
+        if(!ok)facing_write=0;
         snap_.facing_ok = ok; snap_.facing_waiting = waiting; snap_.facing_disabled = disabled; snap_.facing_stage = stage;
         snap_.facing_error = err; snap_.profile = profile; snap_.facing_exceptions = ex;
         ++snap_.revision;
@@ -464,21 +510,24 @@ public:
         std::scoped_lock lock(mutex_);
         if (snap_.view_ok == ok && snap_.view_waiting == waiting && snap_.view_disabled == disabled && snap_.view_stage == stage &&
             snap_.view_error == err && snap_.view_caps == caps && snap_.view_exceptions == ex) return;
+        if(!ok)view_write=0;
         snap_.view_ok = ok; snap_.view_waiting = waiting; snap_.view_disabled = disabled; snap_.view_stage = stage;
         snap_.view_error = err; snap_.view_caps = caps; snap_.view_exceptions = ex;
         ++snap_.revision;
     }
     void set_hud(bool ok, bool waiting, const std::string& stage, const std::string& err, bool disabled = false) {
         std::scoped_lock lock(mutex_);
+        if(ok)last_hud_=GetTickCount64();
         if (snap_.hud_ok == ok && snap_.hud_waiting == waiting && snap_.hud_disabled == disabled && snap_.hud_stage == stage && snap_.hud_error == err) return;
         snap_.hud_ok = ok; snap_.hud_waiting = waiting; snap_.hud_disabled = disabled; snap_.hud_stage = stage; snap_.hud_error = err;
         ++snap_.revision;
     }
-    void set_action(bool ok, bool idle_active, bool attack_active, bool env_active) {
+    void set_action(int state,const char* code,bool idle_active, bool attack_active, bool env_active) {
         std::scoped_lock lock(mutex_);
-        if (snap_.action_ok == ok && snap_.idle_comp_active == idle_active &&
+        last_movement_=GetTickCount64();
+        if (snap_.action == state && snap_.action_code==code && snap_.idle_comp_active == idle_active &&
             snap_.attack_comp_active == attack_active && snap_.env_active == env_active) return;
-        snap_.action_ok = ok; snap_.idle_comp_active = idle_active;
+        snap_.action=state;snap_.action_code=code; snap_.idle_comp_active = idle_active;
         snap_.attack_comp_active = attack_active; snap_.env_active = env_active;
         ++snap_.revision;
     }
