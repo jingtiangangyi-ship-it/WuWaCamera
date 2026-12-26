@@ -1203,7 +1203,9 @@ public:
                 mecha_stunt_frames_+=(motion.flags&wuwa_mecha::stunt)!=0;
                 mecha_seen_flags_|=motion.flags;
                 mecha_last_move_=motion.move;
-                mech_effect=mecha_camera_.update(anchor.pawn,selected.generation,now,anchor.pivot,gravity.up,angles[1],
+                const auto view_right=wuwa_head_rotation::rotate(wuwa_head_rotation::quaternion(
+                    wuwa_gravity_view::world_angles({0.f,angles[1],0.f},gravity)),{0,1,0});
+                mech_effect=mecha_camera_.update(anchor.pawn,selected.generation,now,anchor.pivot,gravity.up,view_right,
                     motion,settings.mecha_camera?settings.mecha_intensity:0);
             }else mecha_camera_={};
             gravity_first_frames+=gravity.active&&selected.mode==3;gravity_shoulder_frames+=gravity.active&&(selected.mode==4||selected.mode==5);
@@ -1245,7 +1247,7 @@ public:
                         action_camera.height+=mech_effect.lift;
                         action_camera.fov+=mech_effect.fov;
                         action_camera.roll=mech_effect.roll;
-                        action_camera.roll_limit=16.f;
+                        action_camera.roll_limit=wuwa_mecha::bank_limit;
                         if(!action_camera.active){action_camera.pivot=anchor.pivot;action_camera.active=true;}
                     }
 #if defined(WUWA_ANIMATED_HEAD_PROBE) && defined(WUWA_SELF_CLEARANCE)
@@ -1712,7 +1714,8 @@ public:
                     fp_dyn_result_={};
                     fp_dyn_result_.fov_offset=mech_effect.fov;
                     fp_dyn_result_.roll=mech_effect.roll;
-                    fp_dyn_result_.roll_limit=16.f;
+                    fp_dyn_result_.roll_limit=wuwa_mecha::bank_limit;
+                    fp_dyn_result_.pitch_offset=mech_effect.pitch;
                     fp_dyn_result_.dip_z=mech_effect.lift;
                 }
 #ifdef WUWA_SIDE_FIXTURE
@@ -1762,6 +1765,9 @@ public:
                     }
                     if(raw_vert<0.0f&&swim_head_guard&&swim_surface_floor)
                         solver_anchor.eye_candidate[2]=std::max(solver_anchor.eye_candidate[2],*swim_surface_floor);
+                }
+                if(form_view.mecha){
+                    for(size_t i=0;i<3;++i)solver_anchor.eye_candidate[i]+=mech_effect.offset[i];
                 }
                 if(std::abs(fp_dyn_result_.dip_z)>0.001f){
                     for(size_t i=0;i<3;++i)solver_anchor.eye_candidate[i]+=gravity.up[i]*fp_dyn_result_.dip_z;
@@ -2020,8 +2026,10 @@ public:
                 }
             }
             if(selected.mode==3&&cache.first_person_custom&&!transformed&&!cache.full_head_rotation&&
-               (std::abs(fp_dyn_result_.pitch_offset)>0.001f||std::abs(fp_dyn_result_.roll)>0.001f)){
+               (std::abs(fp_dyn_result_.pitch_offset)>0.001f||std::abs(fp_dyn_result_.roll)>0.001f||
+                std::abs(mech_effect.yaw)>0.001f)){
                 auto angles=wuwa_gravity_view::local_angles(cache.solved,gravity);
+                if(form_view.mecha)angles[1]=std::remainder(angles[1]+mech_effect.yaw,360.f);
                 if(std::abs(fp_dyn_result_.pitch_offset)>0.001f)
                     angles[0]=std::clamp(angles[0]+fp_dyn_result_.pitch_offset,-85.0f,84.0f);
                 if(std::abs(fp_dyn_result_.roll)>0.001f){

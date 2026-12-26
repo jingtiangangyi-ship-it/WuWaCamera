@@ -41,6 +41,7 @@ namespace {
 
 HMODULE self_module{};
 std::atomic<bool> scheduled{};
+std::atomic<bool> initial_session_logged{};
 std::atomic<bool> transparency_ready{};
 std::mutex host_lifecycle_mutex;
 bool host_attached{};
@@ -58,7 +59,7 @@ constexpr wchar_t legacy_arm_name[] = L"WuWaCamera.ini";
 #ifdef WUWA_DEVELOPER
 constexpr char version_text[] = "1.0.3.10-modular-hotplug-fix-developer";
 #else
-constexpr char version_text[] = "1.3-4.0-universal";
+constexpr char version_text[] = "1.3.2-4.0-universal";
 #endif
 #elif defined(WUWA_ACTION_POSE_TRACE)
 constexpr char version_text[] = "0.8.0-action-signals.2";
@@ -123,6 +124,7 @@ struct Arm {
     int64_t expiry{};
     wuwa_keys::Config keys;
     uint64_t window_wait_ms{};
+    std::string disk_exe_sha256;
 };
 
 // Find the ReShade host module by scanning the loaded module list for the one
@@ -222,10 +224,20 @@ Arm reviewed_arm() {
 void state(const Arm& arm, const char* status, const std::string& error = {}) {
     std::ostringstream file;
     auto* ctx = wuwa_probe::context.load();
+    const auto observed_ts=wuwa_portable_runtime::observed_timestamp.load(std::memory_order_relaxed);
+    const auto observed_sz=wuwa_portable_runtime::observed_image_size.load(std::memory_order_relaxed);
+    std::ostringstream ts_text,sz_text;
+    if(observed_ts)ts_text<<"0x"<<std::hex<<observed_ts;
+    if(observed_sz)sz_text<<"0x"<<std::hex<<observed_sz;
     file << '{';wuwa_diagnostic_identity::write(file);
     file << ",\"mode\":\"NATIVE_SHOULDER_WRITE_PROBE\",\"status\":" << capture::quoted(status)
          << ",\"error\":" << capture::quoted(error)
-         << ",\"version\":\"" << version_text << "\",\"client_profile\":" << capture::quoted(wuwa_client::name()) << ",\"window_wait_ms\":" << arm.window_wait_ms
+         << ",\"version\":\"" << version_text << "\",\"client_profile\":" << capture::quoted(wuwa_client::name())
+         << ",\"contract_matched\":" << (wuwa_client::portable_contract_matched.load() ? "true" : "false")
+         << ",\"disk_exe_sha256\":" << capture::quoted(arm.disk_exe_sha256)
+         << ",\"client_pe_timestamp\":" << capture::quoted(ts_text.str())
+         << ",\"client_image_size\":" << capture::quoted(sz_text.str())
+         << ",\"window_wait_ms\":" << arm.window_wait_ms
          << ",\"loading_method\":\"RESHADE_ADDON\",\"nonofficial_module_loaded\":true"
          << ",\"camera_values_written\":" << (ctx && ctx->pipeline.write_count() ? "true" : "false")
          << ",\"first_person_enabled\":true,\"first_person_candidate_experiment\":true"
@@ -274,6 +286,7 @@ DWORD WINAPI worker([[maybe_unused]] void* host) {
             <<",\"disk_manifest_sha256\":"<<capture::quoted(capture::hash_file(directory/arm_name))<<'}';
         wuwa_log::sink.write(wuwa_log::Topic::session,storage.str());
         arm = reviewed_arm();
+        arm.disk_exe_sha256 = disk_hash;
         capture::Handle claim(nullptr);
         if(wuwa_log::sink.detailed()){
             claim.value=CreateFileW((arm.output/L"consumed.lock").c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
@@ -376,9 +389,11 @@ extern "C" __declspec(dllexport) bool AddonInit(HMODULE addon_module) {
     const bool detailed=GetPrivateProfileIntW(L"Diagnostic",L"DetailedDiagnostics",default_detailed,ini.c_str())==1||
         GetPrivateProfileIntW(L"Diagnostic",L"ActionPoseTrace",default_detailed,ini.c_str())==1;
     if(!wuwa_log::sink.initialize(directory,detailed))return false;
-    std::ostringstream session;session<<'{';wuwa_diagnostic_identity::write(session);
-    session<<",\"version\":\""<<version_text<<"\",\"detailed_exports\":"<<(detailed?"true":"false")<<'}';
-    wuwa_log::sink.write(wuwa_log::Topic::session,session.str());
+    if(!initial_session_logged.exchange(true)){
+        std::ostringstream session;session<<'{';wuwa_diagnostic_identity::write(session);
+        session<<",\"version\":\""<<version_text<<"\",\"detailed_exports\":"<<(detailed?"true":"false")<<'}';
+        wuwa_log::sink.write(wuwa_log::Topic::session,session.str());
+    }
     uint32_t accepted{};
     const bool registered = bridge_reshade(addon_module, accepted);
     host_attached=registered;

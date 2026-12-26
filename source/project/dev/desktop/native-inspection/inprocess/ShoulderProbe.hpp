@@ -195,7 +195,7 @@ __declspec(noinline) inline void viewpoint(void* player,void* output,int32_t pas
 }
 inline void verify_profile(uintptr_t base) {
     using wuwa_observer::verify_bytes;
-    if (base!=0x140000000ULL || !wuwa_client::matches(capture::hash_file(capture::target_file())))
+    if (base!=0x140000000ULL || !wuwa_client::matches_disk(capture::hash_file(capture::target_file())))
         throw std::runtime_error("Client identity changed; no writer");
     for(const auto& entry:wuwa_client_data::fingerprints)try{
         verify_bytes(base+wuwa_client::rva(entry.key),entry.size,wuwa_client::fingerprint(entry.key,entry.size));

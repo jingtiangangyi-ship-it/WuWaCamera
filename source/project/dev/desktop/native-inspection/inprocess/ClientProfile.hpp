@@ -16,6 +16,9 @@ enum class Build { legacy, cn_20261018, global_20261018, bilibili_20261018, port
 inline std::atomic<Build> selected{Build::legacy};
 inline std::atomic<bool> portable_ready{};
 inline std::string portable_identity;
+inline std::string portable_disk_identity;
+inline std::atomic<bool> portable_contract_matched{};
+inline std::atomic<bool> portable_unrecognized{};
 inline uintptr_t portable_size{};inline uint32_t portable_timestamp{};
 inline std::map<uintptr_t,uintptr_t> portable_addresses;
 inline std::map<uintptr_t,std::string> portable_fingerprints;
@@ -51,16 +54,21 @@ static_assert([]{
 }());
 // Selection happens on the worker before publishing either camera hook.
 inline bool select(std::string_view hash) {
-    if(hash==legacy_hash){selected.store(Build::legacy);return true;}
-    if(hash==cn_hash){selected.store(Build::cn_20261018);return true;}
-    if(hash==global_hash){selected.store(Build::global_20261018);return true;}
-    if(hash==bilibili_hash){selected.store(Build::bilibili_20261018);return true;}
+    if(hash==legacy_hash){selected.store(Build::legacy);portable_ready.store(false);portable_contract_matched.store(false);portable_unrecognized.store(false);return true;}
+    if(hash==cn_hash){selected.store(Build::cn_20261018);portable_ready.store(false);portable_contract_matched.store(false);portable_unrecognized.store(false);return true;}
+    if(hash==global_hash){selected.store(Build::global_20261018);portable_ready.store(false);portable_contract_matched.store(false);portable_unrecognized.store(false);return true;}
+    if(hash==bilibili_hash){selected.store(Build::bilibili_20261018);portable_ready.store(false);portable_contract_matched.store(false);portable_unrecognized.store(false);return true;}
     return false;
 }
 inline bool matches(std::string_view hash) {
     const auto build=selected.load();
     if(build==Build::portable)return hash==portable_identity;
     return hash==(build==Build::legacy?legacy_hash:build==Build::cn_20261018?cn_hash:build==Build::bilibili_20261018?bilibili_hash:global_hash);
+}
+inline bool matches_disk(std::string_view hash) {
+    const auto build=selected.load();
+    if(build==Build::portable)return hash==(portable_contract_matched.load()?portable_disk_identity:portable_identity);
+    return matches(hash);
 }
 inline constexpr std::string_view cn40_hash="a79a2a6fa2ecb5c9ad23316b30270be6a61861ac7794c25c347fff9ee9982d10";
 inline constexpr std::string_view bili40_hash="b1cad02e2aeb681e44082d0a49e86a7d1535c07b10bbf5d15e55217d64b64930";
@@ -71,11 +79,17 @@ inline bool update38(){
         (selected.load()==Build::portable&&portable_ready.load()&&portable_timestamp>0x6ad00000);
 }
 inline const char* name() {
-    if(matches(bili40_hash))return "BILIBILI_40_20261222_REVIEWED";
-    if(matches(global40_hash))return "GLOBAL_40_20261222_REVIEWED";
-    if(matches(cn40_hash))return "CN_40_20261222_REVIEWED";
     const auto build=selected.load();
-    if(build==Build::portable)return portable_identity==update38_hash?"CN_38_20261112_REVIEWED":portable_identity==global38_hash?"GLOBAL_38_20261113_REVIEWED":"PORTABLE_CN_CONTRACTS_VERIFIED";
+    if(build==Build::portable){
+        const bool contract=portable_contract_matched.load();
+        if(matches(bili40_hash))return "BILIBILI_40_20261222_REVIEWED";
+        if(matches(global40_hash))return contract?"GLOBAL_40_CONTRACT_MATCHED":"GLOBAL_40_20261222_REVIEWED";
+        if(matches(cn40_hash))return contract?"CN_40_CONTRACT_MATCHED":"CN_40_20261222_REVIEWED";
+        if(portable_identity==update38_hash)return contract?"CN_38_CONTRACT_MATCHED":"CN_38_20261112_REVIEWED";
+        if(portable_identity==global38_hash)return contract?"GLOBAL_38_CONTRACT_MATCHED":"GLOBAL_38_20261113_REVIEWED";
+        return "PORTABLE_CN_CONTRACTS_VERIFIED";
+    }
+    if(build==Build::legacy&&portable_unrecognized.load())return "UNRECOGNIZED_CLIENT";
     return build==Build::legacy?"CN_61746CA0_LEGACY":build==Build::cn_20261018?"CN_C4956C30_20261018":build==Build::bilibili_20261018?"BILIBILI_0B934428_20261018":"GLOBAL_4D1EB012_20261018";
 }
 inline uintptr_t image_size(){return selected.load()==Build::portable?portable_size:selected.load()==Build::global_20261018?0xad1e000:selected.load()==Build::bilibili_20261018?0xadbb000:0xadbc000;}

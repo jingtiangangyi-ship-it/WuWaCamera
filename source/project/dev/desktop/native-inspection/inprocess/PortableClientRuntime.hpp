@@ -8,7 +8,9 @@
 namespace wuwa_portable_runtime {
 inline bool pending{};
 inline std::string disk_identity;
-inline void request(const std::string& hash){pending=true;disk_identity=hash;}
+inline std::atomic<uint32_t> observed_timestamp{};
+inline std::atomic<uint32_t> observed_image_size{};
+inline void request(const std::string& hash){pending=true;disk_identity=hash;wuwa_client::portable_disk_identity=hash;wuwa_client::portable_contract_matched.store(false);wuwa_client::portable_unrecognized.store(true);}
 inline void admit_disk(const std::string& hash,int region){
     if(!wuwa_client::select(hash)){
         // CN 3.8 still needs the reviewed live-image checks in prepare() before any hook.
@@ -33,6 +35,8 @@ inline void prepare(){
     const auto pe=image.get<uint32_t>(0x3c);if(pe>0x800)throw std::runtime_error("Portable PE offset rejected");
     const auto size=image.get<uint32_t>(pe+24+56);if(size<0x1000000||size>0x20000000)throw std::runtime_error("Portable module size rejected");
     image.bytes.resize(size);image.parse();
+    observed_timestamp.store(image.timestamp,std::memory_order_relaxed);
+    observed_image_size.store(image.size,std::memory_order_relaxed);
 #ifdef WUWA_UPDATE38_CAPTURE_ONLY
     uint64_t bytes_read{};
 #endif
@@ -67,7 +71,18 @@ inline void prepare(){
     manifest.close();if(!manifest)throw std::runtime_error("Update38 snapshot manifest write failed");
 #else
     if(wuwa_update38::prepare(image,disk_identity)){pending=false;return;}
-    const auto addresses=wuwa_portable::Resolver(image).run();
+    std::map<uint32_t,uint32_t> addresses;
+    try{
+        addresses=wuwa_portable::Resolver(image).run();
+    }catch(const std::exception& error){
+        std::ostringstream detail;
+        detail<<error.what()<<" (exe_sha256="<<disk_identity
+              <<", timestamp=0x"<<std::hex<<image.timestamp
+              <<", image_size=0x"<<image.size;
+        if(!wuwa_update38::last_contract_miss.empty())detail<<", contracts="<<wuwa_update38::last_contract_miss;
+        detail<<')';
+        throw std::runtime_error(detail.str());
+    }
     std::map<uintptr_t,uintptr_t> mapped;for(const auto& [key,value]:addresses)mapped[key]=value;
     std::map<uintptr_t,std::string> fingerprints;
     for(const auto& entry:wuwa_client_data::fingerprints){uintptr_t cn{};for(const auto& a:wuwa_client_data::addresses)if(a.legacy==entry.key)cn=a.cn;
@@ -76,7 +91,9 @@ inline void prepare(){
     for(const auto& c:wuwa_portable_data::code){const auto it=addresses.find(c.key);if(it==addresses.end())continue;const auto n=std::strlen(c.data)/2;
         code[c.key]={image.bytes.begin()+it->second,image.bytes.begin()+it->second+n};}
     wuwa_client::portable_addresses=std::move(mapped);wuwa_client::portable_fingerprints=std::move(fingerprints);wuwa_client::portable_code=std::move(code);
-    wuwa_client::portable_identity=disk_identity;wuwa_client::portable_size=image.size;wuwa_client::portable_timestamp=image.timestamp;
+    wuwa_client::portable_identity=disk_identity;wuwa_client::portable_disk_identity=disk_identity;
+    wuwa_client::portable_contract_matched.store(false);wuwa_client::portable_unrecognized.store(false);
+    wuwa_client::portable_size=image.size;wuwa_client::portable_timestamp=image.timestamp;
     wuwa_client::portable_ready=true;wuwa_client::selected=wuwa_client::Build::portable;pending=false;
 #endif
 }
