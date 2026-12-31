@@ -86,6 +86,7 @@ struct Values {
     bool hud_shortcuts{};
     int hud_reveal_key{VK_MENU},hud_reveal_modifiers{};
     int hud_hide_key{VK_OEM_3},hud_hide_modifiers{};
+    int ui_scale_percent{100};
 };
 // I keep the default Alt binding valid while allowing the usual key and modifier combinations.
 inline bool valid_hud_binding(wuwa_keys::Binding value){
@@ -205,6 +206,7 @@ inline Values bounded(Values v) {
     v.body_follow_mode=v.body_follow_mode==1?1:0;
     v.idle_turn_speed_dps=v.idle_turn_speed_dps<=0?0:std::clamp(v.idle_turn_speed_dps,90,540);
     v.hud_hide_delay=std::clamp(v.hud_hide_delay,1,30);v.hud_scale=std::clamp(v.hud_scale,60,120);
+    v.ui_scale_percent=std::clamp(v.ui_scale_percent,75,250);
     v.hud_hide_mode=std::clamp(v.hud_hide_mode,0,3);
     v.eye_height=std::clamp(v.eye_height,0,2);v.hud_custom_mask&=255;
     v.eye_forward_tenths_cm=std::clamp(v.eye_forward_tenths_cm,eye_forward_min_tenths,eye_forward_max_tenths);
@@ -384,6 +386,7 @@ public:
         values_.hud_reveal_modifiers=read(L"HudRevealModifiers",0,0,7);
         values_.hud_hide_key=read(L"HudHideKey",VK_OEM_3);
         values_.hud_hide_modifiers=read(L"HudHideModifiers",0,0,7);
+        values_.ui_scale_percent=read(L"PanelScalePercent",100,75,250);
         values_=bounded(values_);
         if(!values_.hud_shortcuts||!values_.immersive_hud){
             hud_reveal_until=0;
@@ -446,6 +449,7 @@ public:
             WritePrivateProfileStringW(L"FirstPerson",L"PlotCleanUI",values_.plot_clean_ui?L"1":L"0",path_.c_str()) &&
             WritePrivateProfileStringW(L"FirstPerson",L"HudHideDelaySeconds",std::to_wstring(values_.hud_hide_delay).c_str(),path_.c_str()) &&
             WritePrivateProfileStringW(L"FirstPerson",L"HudScalePercent",std::to_wstring(values_.hud_scale).c_str(),path_.c_str()) &&
+            WritePrivateProfileStringW(L"FirstPerson",L"PanelScalePercent",std::to_wstring(values_.ui_scale_percent).c_str(),path_.c_str()) &&
             WritePrivateProfileStringW(L"FirstPerson",L"CycleKey",std::to_wstring(values_.cycle_key).c_str(),path_.c_str()) &&
             WritePrivateProfileStringW(L"FirstPerson",L"CycleModifiers",std::to_wstring(values_.cycle_modifiers).c_str(),path_.c_str()) &&
             WritePrivateProfileStringW(L"FirstPerson",L"SettingsKey",std::to_wstring(values_.settings_key).c_str(),path_.c_str()) &&

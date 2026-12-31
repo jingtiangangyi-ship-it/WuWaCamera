@@ -18,7 +18,7 @@ enum class Id {
     shoulder_idle_cinema,shoulder_idle_delay_short,fp_sensory,fp_autofocus,eye_advanced,eye_forward_cm,eye_vertical_cm,
     combat_off,combat_fp_shoulder,combat_fp_orig,combat_all_orig,
     combat_help_0,combat_help_1,combat_help_2,combat_help_3,
-    fp_headbob,fp_headbob_off,fp_autofocus_help,diag_log_hint,fp_listener,fp_distortion,fp_distortion_help,panini_paused,panini_checking,body_adaptive,body_adaptive_help,diag_mask,hud_shortcuts,hud_shortcut_reveal,hud_shortcut_hide,hud_shortcut_help,ps_camera,ps_hud,ps_nav,xb_camera,xb_nav,xb_hud,count
+    fp_headbob,fp_headbob_off,fp_autofocus_help,diag_log_hint,fp_listener,fp_distortion,fp_distortion_help,panini_paused,panini_checking,body_adaptive,body_adaptive_help,diag_mask,hud_shortcuts,hud_shortcut_reveal,hud_shortcut_hide,hud_shortcut_help,ps_camera,ps_hud,ps_nav,xb_camera,xb_nav,xb_hud,ui_scale,settings_pad_hint,count
 };
 inline constexpr std::array<std::array<const wchar_t*,3>,static_cast<size_t>(Id::count)> entries{{
     {L"相机设置 · V1.3.5",L"Camera settings · V1.3.5",L"カメラ設定・V1.3.5"},
@@ -214,12 +214,14 @@ inline constexpr std::array<std::array<const wchar_t*,3>,static_cast<size_t>(Id:
     {L"长按显示 5 秒",L"Hold: show 5s",L"長押しで5秒表示"},
     {L"隐藏全部 UI",L"Hide all HUD (toggle)",L"すべての HUD を隠す"},
     {L"点击录入键盘快捷键，Esc 取消",L"Click to bind a key, Esc cancels",L"クリックでキー設定、Esc で取消"},
-    {L"L1 + L3　短按切视角，长按 0.6 秒打开设置",L"L1 + L3   Tap to cycle, hold 0.6s for settings",L"L1 + L3　短押しで視点切替、0.6秒長押しで設定"},
-    {L"触摸板　上滑显示 5 秒，下滑切换全部隐藏",L"Touchpad   Swipe up: show 5s, down: toggle hide all",L"タッチパッド　上で5秒表示、下で全非表示切替"},
-    {L"L1/R1 切页　方向键移动　× 确认　○ 返回",L"L1/R1 tabs   D-pad move   × select   ○ back",L"L1/R1 タブ　方向キー 移動　× 決定　○ 戻る"},
-    {L"LB + LS　短按切视角，长按 0.6 秒打开设置",L"LB + LS   Tap to cycle, hold 0.6s for settings",L"LB + LS　短押しで視点切替、0.6秒長押しで設定"},
-    {L"LB/RB 切页　方向键移动　A 确认　B 返回",L"LB/RB tabs   D-pad move   A select   B back",L"LB/RB タブ　方向キー 移動　A 決定　B 戻る"},
-    {L"LB + RS　短按显示 5 秒，长按 0.6 秒切换全部隐藏",L"LB + RS   Tap: show 5s, hold 0.6s: toggle hide all",L"LB + RS　短押しで5秒表示、0.6秒長押しで全非表示切替"},
+    {L"手柄短按 L1 + L3 切换视角",L"Tap L1 + L3 to cycle view",L"パッドで L1 + L3 短押しで視点切替"},
+    {L"手柄短按 L1 + R3 显示 5 秒 UI，长按 0.6 秒切换隐藏全部 UI",L"Tap L1 + R3 to show UI for 5s; hold 0.6s to toggle hiding all UI",L"パッドで L1 + R3 短押しで 5 秒 UI 表示、0.6 秒長押しで全 UI 非表示切替"},
+    {L"手柄使用 L1 / R1 切页  方向键移动选项  ×确认  ○返回",L"Pad: L1/R1 tabs  D-pad move options  × confirm  ○ back",L"パッド：L1/R1 タブ切替 方向キーで項目移動 × 決定 ○ 戻る"},
+    {L"手柄短按 LB + LS 切换视角",L"Tap LB + LS to cycle view",L"パッドで LB + LS 短押しで視点切替"},
+    {L"手柄使用 LB / RB 切页  方向键移动选项  A确认  B返回",L"Pad: LB/RB tabs  D-pad move options  A confirm  B back",L"パッド：LB/RB タブ切替 方向キーで項目移動 A 決定 B 戻る"},
+    {L"手柄短按 LB + RS 显示 5 秒 UI，长按 0.6 秒切换隐藏全部 UI",L"Tap LB + RS to show UI for 5s; hold 0.6s to toggle hiding all UI",L"パッドで LB + RS 短押しで 5 秒 UI 表示、0.6 秒長押しで全 UI 非表示切替"},
+    {L"界面显示比例：%d%%",L"Panel scale: %d%%",L"パネル表示倍率：%d%%"},
+    {L"手柄长按 0.6 秒 %ls 唤出设置",L"Hold %ls for 0.6s to open settings",L"パッドで %ls を 0.6 秒長押しで設定"},
 }};
 inline const wchar_t* diagnostic_zh(std::string_view code){
     if(code=="RUNTIME_IDENTITY_MISMATCH")return L"运行库版本未通过校验";
@@ -449,17 +451,19 @@ inline const wchar_t* get(Id id,int language){
     case Id::hud_shortcut_reveal: return std::array{L"길게 눌러 5초 표시",L"Зажать: HUD на 5 с",L"長按顯示 5 秒"}[index];
     case Id::hud_shortcut_hide: return std::array{L"모든 HUD 숨기기 (전환)",L"Скрыть весь HUD",L"隱藏全部 UI"}[index];
     case Id::hud_shortcut_help: return std::array{L"클릭하여 키 지정, Esc로 취소",L"Нажмите для назначения, Esc — отмена",L"點擊錄入鍵盤快捷鍵，Esc 取消"}[index];
-    case Id::ps_camera: return std::array{L"L1 + L3   짧게 시점 전환, 0.6초 길게 설정",L"L1 + L3   Смена вида, удержание 0,6 с — настройки",L"L1 + L3　短按切視角，長按 0.6 秒開啟設定"}[index];
-    case Id::ps_hud: return std::array{L"터치패드   위로 5초 표시, 아래로 전체 숨김 전환",L"Панель   Вверх — показать на 5 с, вниз — скрыть/вернуть",L"觸控板　上滑顯示 5 秒，下滑切換全部隱藏"}[index];
-    case Id::ps_nav: return std::array{L"L1/R1 탭   방향키 이동   × 확인   ○ 뒤로",L"L1/R1 вкладки   Крестовина   × выбор   ○ назад",L"L1/R1 切頁　方向鍵移動　× 確認　○ 返回"}[index];
-    case Id::xb_camera: return std::array{L"LB + LS   짧게 시점 전환, 0.6초 길게 설정",L"LB + LS   Смена вида, удержание 0,6 с — настройки",L"LB + LS　短按切視角，長按 0.6 秒開啟設定"}[index];
-    case Id::xb_nav: return std::array{L"LB/RB 탭   방향키 이동   A 확인   B 뒤로",L"LB/RB вкладки   Крестовина   A выбор   B назад",L"LB/RB 切頁　方向鍵移動　A 確認　B 返回"}[index];
-    case Id::xb_hud: return std::array{L"LB + RS   짧게 5초 표시, 0.6초 길게 전체 숨김 전환",L"LB + RS   Показать на 5 с, 0,6 с — скрыть/вернуть",L"LB + RS　短按顯示 5 秒，長按 0.6 秒切換全部隱藏"}[index];
+    case Id::ps_camera: return std::array{L"패드 L1 + L3 짧게 눌러 시점 전환",L"Короткое нажатие L1 + L3 — смена вида",L"手把短按 L1 + L3 切換視角"}[index];
+    case Id::ps_hud: return std::array{L"패드 L1 + R3 짧게 눌러 UI 5초 표시, 0.6초 길게 눌러 전체 UI 숨김 전환",L"Короткое нажатие L1 + R3 — показать UI на 5 с; удержание 0,6 с — скрыть/показать весь UI",L"手把短按 L1 + R3 顯示 5 秒 UI，長按 0.6 秒切換隱藏全部 UI"}[index];
+    case Id::ps_nav: return std::array{L"패드 L1/R1로 탭 전환   방향키로 항목 이동   × 확인   ○ 뒤로",L"Геймпад: L1/R1 вкладки  крестовина выбор  × ок  ○ назад",L"手把使用 L1 / R1 切頁  方向鍵移動選項  ×確認  ○返回"}[index];
+    case Id::xb_camera: return std::array{L"패드 LB + LS 짧게 눌러 시점 전환",L"Короткое нажатие LB + LS — смена вида",L"手把短按 LB + LS 切換視角"}[index];
+    case Id::xb_nav: return std::array{L"패드 LB/RB로 탭 전환   방향키로 항목 이동   A 확인   B 뒤로",L"Геймпад: LB/RB вкладки  крестовина выбор  A ок  B назад",L"手把使用 LB / RB 切頁  方向鍵移動選項  A確認  B返回"}[index];
+    case Id::xb_hud: return std::array{L"패드 LB + RS 짧게 눌러 UI 5초 표시, 0.6초 길게 눌러 전체 UI 숨김 전환",L"Короткое нажатие LB + RS — показать UI на 5 с; удержание 0,6 с — скрыть/показать весь UI",L"手把短按 LB + RS 顯示 5 秒 UI，長按 0.6 秒切換隱藏全部 UI"}[index];
     case Id::dynamic_fov: return std::array{L"다이내믹 FOV",L"Динамический FOV",L"動態 FOV"}[index];
     case Id::dynamic_fov_help: return std::array{L"전투 시 시야 확대 · 질주 시 속도감 강화",L"Шире обзор в бою; эффект скорости при беге",L"戰鬥時擴大視野，持續衝刺時增強速度感"}[index];
     case Id::dynamic_fov_scope: return std::array{L"어깨 너머 전용 · 부드럽게 변화, 끄면 복원",L"Только через плечо; плавный переход, выкл. — сброс",L"僅影響越肩視角；平緩變化，關閉後恢復"}[index];
     case Id::free_look: return std::array{L"카메라 잠금 해제",L"Свободная камера",L"鏡頭解鎖"}[index];
     case Id::free_look_help: return std::array{L"일부 시점 고정 장면에서 자유롭게 회전 가능",L"Свободный обзор в части сцен с фиксацией камеры",L"開啟後可在部分鎖定視角的場景中自由轉動鏡頭"}[index];
+    case Id::ui_scale: return std::array{L"패널 표시 배율: %d%%",L"Масштаб панели: %d%%",L"介面顯示比例：%d%%"}[index];
+    case Id::settings_pad_hint: return std::array{L"패드로 %ls 0.6초 길게 눌러 설정",L"Удерживайте %ls 0,6 с — настройки",L"手把長按 0.6 秒 %ls 喚出設定"}[index];
     default:return entries[static_cast<size_t>(id)][1];
     }
 }
